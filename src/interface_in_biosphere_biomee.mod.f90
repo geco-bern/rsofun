@@ -50,8 +50,8 @@ module md_interface_in_biomee
     logical :: do_closedN_run
     character(len=30) :: method_photosynth
     character(len=30) :: method_mortality
-    real :: starvation_nsc_fraction = 0.01 ! ratio;  -1 disables annual C starvation
-    real :: min_cohort_density = 0.25E-4  ! trees/m2; -1 disables cleanup
+    real :: starvation_nsc_fraction ! ratio;  -1 disables annual C starvation
+    real :: min_cohort_density      ! trees/m2; -1 disables cleanup
 
   contains
 
