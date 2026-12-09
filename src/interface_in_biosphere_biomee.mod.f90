@@ -26,7 +26,7 @@ module md_interface_in_biomee
   integer, public, parameter :: nvars_params_tile    = 20
   integer, public, parameter :: nvars_init_soil      = 14
   integer, public, parameter :: nvars_init_cohorts   = 24
-  integer, public, parameter :: nvars_params_species = 65
+  integer, public, parameter :: nvars_params_species = 67
   integer, public, parameter :: nvars_init_lu        = 5
 
   type init_lu_biomee
@@ -181,6 +181,12 @@ module md_interface_in_biomee
     real    :: kphio           ! quantum yield efficiency at optimal temperature, phi_0 (Stocker et al., 2020 GMD Eq. 10)
     real    :: kphio_par_a     ! shape parameter of temperature-dependency of quantum yield efficiency
     real    :: kphio_par_b     ! optimal temperature of quantum yield efficiency
+
+    !===== Water limitation of the P-model (no effect in gs_leuning option). NaN: no water limitation and no
+    !      transpiration (as before). Stress function calc_soilmstress() of the P-model (Stocker et al., 2020) of the
+    !      plant-available water in the root zone, relative to its capacity (0: WILTPT, 1: FLDCAP)
+    real    :: soilm_thetastar ! relative plant-available water below which GPP is reduced (unitless)
+    real    :: soilm_betao     ! GPP reduction factor at zero plant-available water (unitless)
 
     contains
 
@@ -572,6 +578,10 @@ contains
     self%A_mort          = real( params_species(63))
     self%B_mort          = real( params_species(64))
     self%f_LFR_max       = real( params_species(65))
+
+    ! Water limitation of the P-model (NaN: none)
+    self%soilm_thetastar = real( params_species(66))
+    self%soilm_betao     = real( params_species(67))
 
     ! Following parameters are not yet populated and will be initialized with init_pft_data():
     !===== Population level variables

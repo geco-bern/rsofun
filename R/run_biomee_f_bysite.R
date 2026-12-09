@@ -468,6 +468,7 @@ biomee_allowed_input_names <- list(
     "NfixCost0", "internal_gap_frac", "kphio", "phiRL", "LAI_light",
     "beta", "rd_to_vcmax", "kc_jmax", "kphio_par_a", "kphio_par_b",
     "extinct", "kappa", "A_mort", "B_mort", "f_LFR_max",
+    "soilm_thetastar", "soilm_betao",
     "species"
   ),
   init_cohort = c(
@@ -719,6 +720,17 @@ build_params_species <- function(params_species, params_tile_arg = NULL){
   }
   if ("f_LFR_max" %nin% names(params_species)) { # !===== Ensheng's growth parameters
     params_species$f_LFR_max <- 0.85 # Max fraction of total C growth that is allocated to leaves and fine root (remaining C growth used for seeds and DBH growth)
+  }
+  # Water limitation of the P-model: NA means no limitation (and no transpiration)
+  if ("soilm_thetastar" %nin% names(params_species)) {
+    params_species$soilm_thetastar <- NA_real_
+  }
+  if ("soilm_betao" %nin% names(params_species)) {
+    params_species$soilm_betao <- NA_real_
+  }
+  with_water_limitation <- !is.na(params_species$soilm_thetastar) & !is.na(params_species$soilm_betao)
+  if (any(with_water_limitation & is.na(params_species$root_zeta))) {
+    stop("'params_species': species with water limitation (soilm_thetastar, soilm_betao) need root_zeta.")
   }
   return(params_species)
 }
@@ -1203,6 +1215,8 @@ prepare_params_species <- function(params_species){
     "A_mort",
     "B_mort",
     "f_LFR_max",
+    "soilm_thetastar", # NA: no water limitation
+    "soilm_betao"      # NA: no water limitation
   )
   return(params_species)
 }
