@@ -11,7 +11,7 @@
 * Added `output_annual_cohorts$leafC_max` and `output_annual_cohorts$Aleaf_max`: the maximum leaf C and leaf area
   per tree during the year (of the daily states and the end-of-year state), e.g. for the annual maximum LAI of
   deciduous trees, which have no leaves at the end of the year. Available without daily output.
-* `output_annual_cohorts` (and the restart state) report up to 150 instead of 50 cohorts per year
+* `output_annual_cohorts` (and the restart state) report up to 300 instead of 50 cohorts per year
   (`NCohortMax`). Further cohorts are still missing from the output, now with a warning.
 * Added parameters allowing restarting a previous simulation where it has ended:
   * Added missing state variables to `output_annual_cohorts`:

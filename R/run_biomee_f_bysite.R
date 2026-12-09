@@ -136,7 +136,7 @@
 #'     \item{lu_fraction}{Fraction of BiomeE grid cell that is occupied by this land unit (LU tile) tile (unitless, or m\eqn{^{-2}} LU area per m\eqn{^{-2}} grid cell area).}
 #'   }}
 #'   \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level. At most
-#'   \code{NCohortMax} cohorts per year are reported (a constant of the Fortran code, currently 150);
+#'   \code{NCohortMax} cohorts per year are reported (a constant of the Fortran code, currently 300);
 #'   further cohorts are missing from the output, with a warning.
 #'   \describe{
 #'     \item{year}{Year of the simulation.}

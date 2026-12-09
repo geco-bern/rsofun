@@ -157,7 +157,7 @@ extern SEXP pmodel_onestep_f_C(
 // NCohortMax (src/vegetation_tile_biomee.mod.f90: maximum number of cohorts in the annual cohort output and in the restart state), 
 // nvars_annual_cohorts (src/interface_out_biosphere_biomee.mod.f90) and 
 // nvars_init_cohorts (src/interface_in_biosphere_biomee.mod.f90)
-#define BIOMEE_NCOHORTMAX           150
+#define BIOMEE_NCOHORTMAX           300
 #define BIOMEE_NVARS_ANNUAL_COHORTS 42
 #define BIOMEE_NVARS_INIT_COHORTS   24
 

@@ -23,7 +23,7 @@ module md_vegetation_tile_biomee
   ! would not be reported). Must equal BIOMEE_NCOHORTMAX in src/wrappersc.c.
   ! (50 until rsofun 5.1.0.9002: missed up to 99% of the stems (seedling cohorts) of D-BEN gridcells, which had up to 58 cohorts.)
   ! This is also maximum number of cohorts that can reproduce in a year.
-  integer, public, parameter :: NCohortMax = 150
+  integer, public, parameter :: NCohortMax = 300
 
   !===== Model
   integer, public, parameter :: NLAYERS_MAX = 9     ! maximum number of canopy layers to be considered
