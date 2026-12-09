@@ -59,31 +59,23 @@ test_that("Snapshot tests run_biomee_f_bysite()", {
   df_drivers_BiomeE_Pmodel$forcing[[1]] <- df_drivers_BiomeE_Pmodel$forcing[[1]] |>
     # repeat forcing and update dates
     list() |> rep(251) |> dplyr::bind_rows(.id = "repeatedyear") |>
-    # While we could change the date of each row with below code,
-    # it is actually not needed since it is not read by run_biomee_f_bysite()
-    # mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
-    select(-repeatedyear)
+    dplyr::mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
+    dplyr::select(-repeatedyear)
   df_drivers_BiomeE_Pmodeldecid$forcing[[1]] <- df_drivers_BiomeE_Pmodeldecid$forcing[[1]] |>
     # repeat forcing and update dates
     list() |> rep(251) |> dplyr::bind_rows(.id = "repeatedyear") |>
-    # While we could change the date of each row with below code,
-    # it is actually not needed since it is not read by run_biomee_f_bysite()
-    # mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
-    select(-repeatedyear)
+    dplyr::mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
+    dplyr::select(-repeatedyear)
   df_drivers_BiomeE_PLULUC$forcing[[1]] <- df_drivers_BiomeE_PLULUC$forcing[[1]] |>
     # repeat forcing and update dates
     list() |> rep(251) |> dplyr::bind_rows(.id = "repeatedyear") |>
-    # While we could change the date of each row with below code,
-    # it is actually not needed since it is not read by run_biomee_f_bysite()
-    # mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
-    select(-repeatedyear)
+    dplyr::mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
+    dplyr::select(-repeatedyear)
   df_drivers_BiomeE_gsLeun$forcing[[1]] <- df_drivers_BiomeE_gsLeun$forcing[[1]] |>
     # repeat forcing and update dates
     list() |> rep(251) |> dplyr::bind_rows(.id = "repeatedyear") |>
-    # While we could change the date of each row with below code,
-    # it is actually not needed since it is not read by run_biomee_f_bysite()
-    # mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
-    select(-repeatedyear)
+    dplyr::mutate(date = date + lubridate::years(as.numeric(repeatedyear) - 1)) |>
+    dplyr::select(-repeatedyear)
 
 
   # check run_biomee_f_bysite()
