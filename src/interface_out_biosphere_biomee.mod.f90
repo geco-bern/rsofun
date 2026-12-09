@@ -57,7 +57,7 @@ module md_interface_out_biomee
 
   !=============== Cohorts
 
-  integer, public, parameter :: nvars_annual_cohorts = 40
+  integer, public, parameter :: nvars_annual_cohorts = 42
 
   integer, public, parameter :: ANNUAL_COHORTS_ID             =  1
   integer, public, parameter :: ANNUAL_COHORTS_YEAR           =  2
@@ -99,6 +99,8 @@ module md_interface_out_biomee
   integer, public, parameter :: ANNUAL_COHORTS_ROOT_N         = 38
   integer, public, parameter :: ANNUAL_COHORTS_SW_N           = 39
   integer, public, parameter :: ANNUAL_COHORTS_HW_N           = 40
+  integer, public, parameter :: ANNUAL_COHORTS_LEAF_C_MAX     = 41
+  integer, public, parameter :: ANNUAL_COHORTS_ALEAF_MAX      = 42
 
 
   !=============== Annual tile

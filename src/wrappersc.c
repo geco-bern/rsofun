@@ -153,6 +153,14 @@ extern SEXP pmodel_onestep_f_C(
 /////////////////////////////////////////////////////////////
 // biomee
 /////////////////////////////////////////////////////////////
+// Must equal the Fortran parameters 
+// NCohortMax (src/vegetation_tile_biomee.mod.f90: maximum number of cohorts in the annual cohort output and in the restart state), 
+// nvars_annual_cohorts (src/interface_out_biosphere_biomee.mod.f90) and 
+// nvars_init_cohorts (src/interface_in_biosphere_biomee.mod.f90)
+#define BIOMEE_NCOHORTMAX           150
+#define BIOMEE_NVARS_ANNUAL_COHORTS 42
+#define BIOMEE_NVARS_INIT_COHORTS   24
+
 void F77_NAME(biomee_f)(
     double *params_siml,
     double *site_info,
@@ -225,7 +233,7 @@ extern SEXP biomee_f_C(
     SEXP output_annual_tile            = PROTECT( alloc3DArray(REALSXP, nt_annual, 61, n_lu) );
 
     // Dimensions
-    int pDims[4] = {50, nt_annual_trans, 40, n_lu};
+    int pDims[4] = {BIOMEE_NCOHORTMAX, nt_annual_trans, BIOMEE_NVARS_ANNUAL_COHORTS, n_lu};
     SEXP dims = PROTECT( allocVector(INTSXP, 4) );
     // INTEGER(dims) is a int* which we initialise with pDims
     memcpy(INTEGER(dims), pDims, 4 * sizeof(int));
@@ -233,7 +241,7 @@ extern SEXP biomee_f_C(
     SEXP output_annual_cohort_tile = PROTECT( allocArray(REALSXP, dims) );
 
     SEXP output_annual_aggregated  = PROTECT( allocMatrix(REALSXP, nt_annual, 71) );
-    SEXP output_restart_cohorts    = PROTECT( alloc3DArray(REALSXP, 50, 24, n_lu) );
+    SEXP output_restart_cohorts    = PROTECT( alloc3DArray(REALSXP, BIOMEE_NCOHORTMAX, BIOMEE_NVARS_INIT_COHORTS, n_lu) );
     SEXP output_restart_soil       = PROTECT( allocMatrix(REALSXP, 14, n_lu) );
     /****************/
 

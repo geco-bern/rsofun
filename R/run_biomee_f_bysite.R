@@ -135,7 +135,9 @@
 #'     \item{c_turnover_time}{Carbon turnover rate, calculated as the ratio between plant biomass and NPP (yr\eqn{^{-1}}).}
 #'     \item{lu_fraction}{Fraction of BiomeE grid cell that is occupied by this land unit (LU tile) tile (unitless, or m\eqn{^{-2}} LU area per m\eqn{^{-2}} grid cell area).}
 #'   }}
-#'   \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level.
+#'   \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level. At most
+#'   \code{NCohortMax} cohorts per year are reported (a constant of the Fortran code, currently 150);
+#'   further cohorts are missing from the output, with a warning.
 #'   \describe{
 #'     \item{year}{Year of the simulation.}
 #'     \item{cID}{An integer indicating the cohort identity.}
@@ -151,10 +153,12 @@
 #'     \item{dBA}{Basal area increment of a tree in this cohort (m\eqn{^2} tree\eqn{^{-1}} yr\eqn{^{-1}}).}
 #'     \item{Acrown}{Crown area of a tree in this cohort (m\eqn{^2} tree\eqn{^{-1}}).}
 #'     \item{Aleaf}{Total area of leaves (m\eqn{^2} tree\eqn{^{-1}}).}
+#'     \item{Aleaf_max}{Maximum of \code{Aleaf} during the year, i.e. of the daily states and the end-of-year state (m\eqn{^2} tree\eqn{^{-1}}).}
 #'     \item{wood}{Sum of sapwood and heartwood biomass of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{NSC}{Non-structural carbon of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{seedC}{Biomass of seeds of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{leafC}{Biomass of leaves of a tree in this cohort (kg C tree\eqn{^{-1}}).}
+#'     \item{leafC_max}{Maximum of \code{leafC} during the year, i.e. of the daily states and the end-of-year state (kg C tree\eqn{^{-1}}).}
 #'     \item{rootC}{Biomass of fine roots of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{sapwoodC}{Biomass of sapwood of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{heartwoodC}{Biomass of heartwood of a tree in this cohort (kg C tree\eqn{^{-1}}).}
@@ -372,6 +376,7 @@ build_lu_out <- function(biomeeout, lu, trimmed_object) {
   # annual cohorts
   output_annual_cohorts <- annual_cohort_output(biomeeout[[3]][,,,lu,drop=FALSE])
   # biomeeout[[3]] === output_annual_cohorts has dimension(NCohortMax, nt_annual_trans, nvars_annual_cohorts, n_lu)
+  warn_missing_cohorts(output_annual_cohorts, output_annual_tile, n_cohort_max = dim(biomeeout[[3]])[1])
 
   # restart state
   restart_init_cohort <- restart_cohort_output(biomeeout[[5]][,,lu,drop=FALSE])
@@ -1413,6 +1418,28 @@ restart_soil_output <- function(raw_data){
   df
 }
 
+# Warn if output_annual_cohorts misses cohorts: at most NCohortMax cohorts per year are reported. A year misses
+# cohorts if it has NCohortMax cohorts and their stems do not add up to the stems of the tile.
+warn_missing_cohorts <- function(output_annual_cohorts, output_annual_tile, n_cohort_max, tol = 1e-4){
+  if (NROW(output_annual_cohorts) == 0) return(invisible(NULL))
+  n_cohorts <- table(output_annual_cohorts$year)
+  years_full <- as.numeric(names(n_cohorts)[n_cohorts >= n_cohort_max])
+  if (length(years_full) == 0) return(invisible(NULL))
+  stems_cohorts <- tapply(output_annual_cohorts$density, output_annual_cohorts$year, sum)[as.character(years_full)]
+  stems_tile <- output_annual_tile$Density[match(years_full, output_annual_tile$year)]
+  missing <- 1 - stems_cohorts / stems_tile
+  years_missing <- years_full[!is.na(missing) & missing > tol]
+  if (length(years_missing) > 0) {
+    warning(sprintf(paste(
+      "output_annual_cohorts misses cohorts in %i of %i years: there were more than NCohortMax = %i cohorts,",
+      "up to %.1f%% of the stems are missing (years %s)"),
+      length(years_missing), length(n_cohorts), n_cohort_max, 100 * max(missing, na.rm = TRUE),
+      paste(c(utils::head(years_missing, 5), if (length(years_missing) > 5) "..."), collapse = ", ")),
+      call. = FALSE)
+  }
+  invisible(years_missing)
+}
+
 annual_cohort_output <- function(raw_data){
   vars_annual_cohorts <- c(
     "cohort",      # ANNUAL_COHORTS_ID             =  1
@@ -1454,7 +1481,9 @@ annual_cohort_output <- function(raw_data){
     "leafN",       # ANNUAL_COHORTS_LEAF_N         = 37
     "rootN",       # ANNUAL_COHORTS_ROOT_N         = 38
     "sapwoodN",    # ANNUAL_COHORTS_SW_N           = 39
-    "heartwoodN"   # ANNUAL_COHORTS_HW_N           = 40
+    "heartwoodN",  # ANNUAL_COHORTS_HW_N           = 40
+    "leafC_max",   # ANNUAL_COHORTS_LEAF_C_MAX     = 41
+    "Aleaf_max"    # ANNUAL_COHORTS_ALEAF_MAX      = 42
   )
 
   # biomeeout[[3]] === output_annual_cohorts      has dimension(NCohortMax, nt_annual_trans, nvars_annual_cohorts, n_lu)
@@ -1473,7 +1502,6 @@ annual_cohort_output <- function(raw_data){
   df$year[df$year <= 0] <- NA
   df <- df[!is.na(df$year), ]
 
-  # TODO: add warning if values in cohort column reach 50, since this means there was some cohort overflow (i.e. more cohorts than the maximum allowed by the model)
 
   # remove confusing cohort column: 
   # #' \item{cohort}{An index of the cohorts (unused, since this changes from year to year.)}

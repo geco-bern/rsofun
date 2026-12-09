@@ -19,8 +19,11 @@ module md_vegetation_tile_biomee
   public :: params_species_biomee, cohort_type, vegn_tile_type, dampended_forcing_type
 
   !=============== Parameters ======================================================
-  integer, public, parameter :: NCohortMax = 50 ! maximum number of cohorts that are output (there could be more but they would not be reported)
-                                                ! is also maximum number of cohorts that can reproduce in a year 
+  ! Maximum number of cohorts in the annual cohort output and the restart state (there could be more but they
+  ! would not be reported). Must equal BIOMEE_NCOHORTMAX in src/wrappersc.c.
+  ! (50 until rsofun 5.1.0.9002: missed up to 99% of the stems (seedling cohorts) of D-BEN gridcells, which had up to 58 cohorts.)
+  ! This is also maximum number of cohorts that can reproduce in a year.
+  integer, public, parameter :: NCohortMax = 150
 
   !===== Model
   integer, public, parameter :: NLAYERS_MAX = 9     ! maximum number of canopy layers to be considered
@@ -683,6 +686,10 @@ contains
       call cc%annual_fluxes%add(cc%daily_fluxes)
       call self%daily_fluxes%add(cc%daily_fluxes, cc%density)
 
+      ! running annual maximum (state at the end of the previous day; the end-of-year state is added in
+      ! annual_diagnostics)
+      cc%leafC_max = max(cc%leafC_max, cc%pleaf%c12)
+
       ! Reset daily variables
       cc%daily_fluxes = common_fluxes()
 
@@ -773,6 +780,9 @@ contains
 
       i = i + 1
 
+      ! annual maximum, including the end-of-year state
+      cc%leafC_max = max(cc%leafC_max, cc%pleaf%c12)
+
       if (cohort_reporting) then
 
         treeG     = cc%pseed%c12 + cc%NPPleaf + cc%NPProot + cc%NPPwood
@@ -825,6 +835,8 @@ contains
           self%out_annual_cohorts(i, ANNUAL_COHORTS_ROOT_N     ) = cc%proot%n14
           self%out_annual_cohorts(i, ANNUAL_COHORTS_SW_N       ) = cc%psapw%n14
           self%out_annual_cohorts(i, ANNUAL_COHORTS_HW_N       ) = cc%pwood%n14
+          self%out_annual_cohorts(i, ANNUAL_COHORTS_LEAF_C_MAX ) = cc%leafC_max
+          self%out_annual_cohorts(i, ANNUAL_COHORTS_ALEAF_MAX  ) = cc%leafarea_max()
           
           ! print *, 'NSC,NSN', self%out_annual_cohorts(i, ANNUAL_COHORTS_NSC), self%out_annual_cohorts(i, ANNUAL_COHORTS_NSN), cc%plabl%c12, cc%plabl%n14
           ! print *, 'Seed', self%out_annual_cohorts(i, ANNUAL_COHORTS_SEED_C     ), cc%pseed%c12, cc%pseed%n14
