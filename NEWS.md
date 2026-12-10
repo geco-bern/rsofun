@@ -3,18 +3,17 @@
 ## BiomeEP: New features
 * Optional water limitation of BiomeE with P-model photosynthesis, by the new `params_species` columns
   `soilm_thetastar` and `soilm_betao` (default `NA`: no water limitation and no transpiration, as before):
-  - `soilm_thetastar` is relative (contrary to its use in P-model), i.e.: a relative value x equals 
-    x times the plant-available capacity, i.e. ` x * (FLDCAP - WILTPT) * 2000` mm to compare it to the 
-    absolute `soilm_thetastar` value in mm (used by the P-model without BiomeE).
+  - `soilm_thetastar` is in mm of plant-available water, as in the P-model without BiomeE, capped at the
+    plant-available capacity `(FLDCAP - WILTPT) * 2000` mm (as in the phydro branch of rsofun).
   - GPP is multiplied by the soil moisture stress function of the P-model (`calc_soilmstress()`, Stocker et al., 2020) 
-    of the plant-available water of BiomeE's soil layers relative to their capacity (0 at `WILTPT`, 1 at
-    `FLDCAP`), the layers are weighted by the root fractions from `root_zeta` (then required).
+    of the plant-available water of the root zone in mm: the relative water of BiomeE's soil layers (0 at `WILTPT`,
+    1 at `FLDCAP`), weighted by the root fractions from `root_zeta` (then required), times that capacity.
   - Leaf respiration is not reduced. 
   - Cohorts transpire `1.6 GPP VPD / (ca - ci)` (stomatal conductance of the P-model at that GPP), at most their
-    water supply; where the supply limits transpiration, GPP is reduced in proportion. The supply comes from the
-    same `water_supply_layer()` as for `method_photosynth = "gs_leuning"`, but without its root conductance limit
-    (`Kw_root` is not used): at most 25% of the plant-available water of a layer per time step, shared by
-    fine root area among the cohorts with leaves and water limitation.
+    water supply. The supply comes from the same `water_supply_layer()` as for `method_photosynth = "gs_leuning"`, 
+    but without its root conductance limit (`Kw_root` is not used): at most 25% of the plant-available water of 
+    a layer per time step, shared by fine root area among the cohorts with leaves and water limitation.
+    [[ Currently outcommented: Where the supply limits transpiration, GPP is reduced in proportion. ]]
   - With daily time steps the daily mean VPD is used, so transpiration is likely underestimated.
 * Cohorts are now less aggressively merged. Cohort merging is needed for 
   lowering memory footprint of a simulation. Criteria for merging eligibility 

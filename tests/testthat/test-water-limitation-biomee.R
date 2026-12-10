@@ -2,9 +2,10 @@ set.seed(10)
 
 # Water limitation of BiomeE with P-model photosynthesis (params_species soilm_thetastar, soilm_betao)
 
-# P-model example drivers with water limitation (thetastar, betao) and a smaller soil water capacity, optionally
+# P-model example drivers with water limitation (thetastar in mm, betao) and a smaller soil water capacity
+# ((fldcap - wiltpt) * 2000 mm = 200 mm; thetastar 120 mm = 0.6 of it, as the P-model's 0.6 * 240 mm), optionally
 # with a fraction of the rain
-drivers_water <- function(thetastar = 0.6, betao = 0.0, fldcap = 0.15, wiltpt = 0.05, frac_rain = 1.0) {
+drivers_water <- function(thetastar = 120, betao = 0.0, fldcap = 0.15, wiltpt = 0.05, frac_rain = 1.0) {
   d <- rsofun::biomee_p_model_drivers
   d$params_species[[1]]$soilm_thetastar <- thetastar
   d$params_species[[1]]$soilm_betao     <- betao

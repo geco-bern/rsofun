@@ -6,7 +6,7 @@ module md_gpp_biomee
   ! Code for pmodel photosynthesis option is for P-model (Stocker et al., 2020 GMD)
   !----------------------------------------------------------------
   use md_vegetation_tile_biomee
-  use md_interface_in_biomee, only: inputs, MAX_LEVELS
+  use md_interface_in_biomee, only: inputs, MAX_LEVELS, thksl
   use md_soil_biomee, only: water_supply_layer
   use md_sofunutils, only: calc_esat
 
@@ -68,6 +68,7 @@ contains
     ! local variables used for the water limitation of the P-model
     real, parameter :: chi_max_trsp = 0.95     ! max. ci/ca in the transpiration (avoids dividing by ca - ci = 0)
     real :: thetaS(MAX_LEVELS)                 ! plant-available water relative to its capacity (0: WILTPT, 1: FLDCAP), per layer
+    real :: whc_soil                           ! plant-available water capacity of the soil, (FLDCAP - WILTPT) * 2 m, mm
     real :: soilmstress                        ! GPP reduction factor (unitless)
     real :: trsp_demand                        ! transpiration at the (water stressed) GPP, kg H2O tree-1 step-1
 
@@ -199,10 +200,12 @@ contains
       ! - water supply of each cohort from each soil layer (cc%WupL), with the routine of the gs_leuning option but
       !   without its root conductance limit (see water_supply_layer(); only cohorts with leaves and water
       !   limitation get a supply)
-      ! - (non-species-specific) plant-available water relative to its capacity per layer, `thetaS`, for the stress
+      ! - (non-species-specific) plant-available water relative to its capacity per layer, `thetaS`, and the
+      !   plant-available water capacity of the soil in mm, `whc_soil`, for the stress
       !----------------------------------------------------------------
       call water_supply_layer(vegn, limit_by_roots = .false.)
       thetaS(:) = min(1.0, vegn%thetaS_layers())
+      whc_soil  = (inputs%params_tile%FLDCAP - inputs%params_tile%WILTPT) * sum(thksl(:)) * 1000.0
 
       !----------------------------------------------------------------
       ! Photosynthesis for each cohort
@@ -258,14 +261,15 @@ contains
           ! Water limitation (when soilmthetastar and are nan (default) water limitation is inactivated, and there is no transpiration)
           ! 1) GPP is multiplied by the soil moisture stress function of the P-model, calc_soilmstress() (Stocker et al.,
           ! 2020, GMD 13, 1545-1581; the same function the P-model without BiomeE applies to its bucket),
-          ! of the plant-available water of the root zone relative to its capacity:
-          ! - the soil layers are weighted by the root fractions of the species (i.e. 'root_frac', from 'root_zeta'); [in the
-          !   P-model without BiomeE the root zone is a single bucket]
-          ! - calc_soilmstress depends only on the ratio of water to soilm_thetastar:
-          !   - in P-model without BiomeE: 'wcont/soilm_thetastar', computed as ratio of soil water content 'wcont' (mm), and 'soilm_thetastar' (mm)
-          !   - here in BiomeEP-model: 'sum(root_frac*thetaS)/soilm_thetastar', computed as ratio of
-          !                            relative water 'thetaS' (-, 0 at WILTPT, 1 at FLDCAP) weighted by root fracions, 
-          !                            and relative 'soilm_thetastar' (-)
+          ! of the plant-available water of the root zone in mm, as in the P-model without BiomeE (and its phydro branch):
+          ! - water: whc_soil * sum(root_frac * thetaS), i.e. the relative water 'thetaS' (-, 0 at WILTPT, 1 at FLDCAP) of
+          !   the soil layers weighted by the root fractions of the species ('root_frac', from 'root_zeta'), times the
+          !   plant-available water capacity of the soil 'whc_soil' (mm; with FLDCAP from e.g. the water storage capacity
+          !   of Stocker et al., 2023). It equals the plant-available water of the soil in mm where the layers are equally
+          !   moist. [in the P-model without BiomeE the root zone is a single bucket of capacity whc]
+          ! - threshold: 'soilm_thetastar' (mm), capped at 'whc_soil' (as in the phydro branch of rsofun): GPP is reduced
+          !   below soilm_thetastar of plant-available water, or below full capacity where the soil holds less. The
+          !   reduction thus starts at a smaller fraction of the capacity in soils with a large capacity.
           ! - as in the P-model without BiomeE, the stress reduces GPP only (via the light use efficiency), not the
           !   acclimated Vcmax25 and therefore not the leaf respiration (resl)
           ! 2) Transpiration demand follows from the stomatal conductance of the P-model at this GPP (Fick's law for CO2 and
@@ -279,7 +283,8 @@ contains
           !----------------------------------------------------------------
           if (sp%with_water_limitation()) then
             ! TODO: NOTE: thetaS is not species-specific!
-            soilmstress = calc_soilmstress( sum(sp%root_frac(:) * thetaS(:)), sp%soilm_thetastar, sp%soilm_betao )
+            soilmstress = calc_soilmstress( whc_soil * sum(sp%root_frac(:) * thetaS(:)), &
+                                            min(sp%soilm_thetastar, whc_soil), sp%soilm_betao )
             cc%fast_fluxes%gpp = cc%fast_fluxes%gpp * soilmstress
 
             trsp_demand = 1.6 * cc%fast_fluxes%gpp / (c_molmass * 1.0e-3) * max(forcing%vpd, 0.0) &
