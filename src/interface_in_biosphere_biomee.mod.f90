@@ -189,7 +189,7 @@ module md_interface_in_biomee
     real    :: soilm_thetastar ! plant-available water below which GPP is reduced (mm)
     real    :: soilm_betao     ! GPP reduction factor at zero plant-available water (unitless)
 
-    !===== Bioclimatic limits (LPJ, Sitch et al., 2003, Table 3), compared with the running means of the gridcell
+    !===== Bioclimatic limits (LPJ, Sitch et al., 2003, Table 2), compared with the running means of the gridcell
     !      climate (bioclim in md_forcing_biomee). NaN: no limit.
     real    :: tkmin_surv      ! K, minimum mean temperature of the coldest month for survival
     real    :: tkmin_est       ! K, minimum mean temperature of the coldest month for establishment
