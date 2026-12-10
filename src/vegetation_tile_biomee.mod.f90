@@ -19,15 +19,15 @@ module md_vegetation_tile_biomee
   public :: params_species_biomee, cohort_type, vegn_tile_type, dampended_forcing_type
 
   !=============== Parameters ======================================================
-  integer, public, parameter :: NCohortMax = 50 ! maximum number of cohorts that are output (there could be more but they would not be reported)
-                                                ! is also maximum number of cohorts that can reproduce in a year 
+  ! Maximum number of cohorts in the annual cohort output and the restart state (there could be more but they
+  ! would not be reported). Must equal BIOMEE_NCOHORTMAX in src/wrappersc.c.
+  ! (50 until rsofun 5.1.0.9002: missed up to 99% of the stems (seedling cohorts) of D-BEN gridcells, which had up to 58 cohorts.)
+  ! This is also maximum number of cohorts that can reproduce in a year.
+  integer, public, parameter :: NCohortMax = 300
 
   !===== Model
   integer, public, parameter :: NLAYERS_MAX = 9     ! maximum number of canopy layers to be considered
 
-
-  !===== Minimum cohort density
-  real, public, parameter :: mindensity = 0.25E-4 ! Minimum cohort density
 
   type :: dampended_forcing_type
     logical :: initialized = .true.
@@ -165,7 +165,9 @@ module md_vegetation_tile_biomee
     ! as the compiler may or may not optimize the compiled code in such a way that function calls are avoided.
     ! On the opposite, more structure and constrains in the code give the compiler more opportunities for optimizations and
     ! so far, the use of functions has actually sped up the execution time quite a lot.
-    procedure thetaS
+    procedure thetaS_Layer2
+    procedure thetaS_layers
+    procedure freewater_layers
     procedure soilwater
     procedure pplant
     procedure psoil
@@ -229,17 +231,43 @@ contains
 
   end function soilwater
 
-  pure real function thetaS(self)
+  pure real function thetaS_Layer2(self)
     !////////////////////////////////////////////////////////////////
-    ! Moisture index
-    ! (ws - wiltpt)/(fldcap - wiltpt)
+    ! Moisture index of soil layer 2 (0.05-0.5 m), as in BiomeE (Weng et al.):
+    ! (ws - wiltpt)/(fldcap - wiltpt), (NOTE: not bounded to [0, 1])
+    ! [Legacy function for SOMdecomposition and soil temperature.]
     !---------------------------------------------------------------
     class(vegn_tile_type), intent(in) :: self
 
-    thetaS  = (self%wcl(2) - inputs%params_tile%WILTPT) &
+    thetaS_Layer2 = (self%wcl(2) - inputs%params_tile%WILTPT) &
             / (inputs%params_tile%FLDCAP - inputs%params_tile%WILTPT)
 
-  end function thetaS
+  end function thetaS_Layer2
+
+  pure function thetaS_layers(self) result(res)
+    !////////////////////////////////////////////////////////////////
+    ! Moisture index of each soil layer: plant-available water relative to its capacity,
+    ! (ws - wiltpt)/(fldcap - wiltpt), bounded below by 0 (soil evaporation can dry layer 1 below WILTPT), not above
+    ! Used for the water supply (water_supply_layer()) and the water limitation of the P-model (gpp())
+    !---------------------------------------------------------------
+    class(vegn_tile_type), intent(in) :: self
+    real, dimension(MAX_LEVELS) :: res
+
+    res(:) = max(0.0, (self%wcl(:) - inputs%params_tile%WILTPT) &
+            / (inputs%params_tile%FLDCAP - inputs%params_tile%WILTPT))
+
+  end function thetaS_layers
+
+  pure function freewater_layers(self) result(res)
+    !////////////////////////////////////////////////////////////////
+    ! Plant-available water (above WILTPT) of each soil layer, in kg H2O m-2 (mm)
+    !---------------------------------------------------------------
+    class(vegn_tile_type), intent(in) :: self
+    real, dimension(MAX_LEVELS) :: res
+
+    res(:) = max(0.0, (self%wcl(:) - inputs%params_tile%WILTPT) * thksl(:) * 1000.0)
+
+  end function freewater_layers
 
   pure function pplant(self) result(res)
     !////////////////////////////////////////////////////////////////
@@ -534,12 +562,13 @@ contains
   end subroutine reduce
 
 
-  subroutine kill_lowdensity_cohorts( self )
+  subroutine kill_lowdensity_cohorts( self, mindensity )
     !////////////////////////////////////////////////////////////////
     ! Remove cohorts that have (almost) fully died and update tile
     ! Code from BiomeE-Allocation
     !---------------------------------------------------------------
     class(vegn_tile_type), intent(inout) :: self
+    real, intent(in) :: mindensity ! trees/m2
     ! local variables
     logical :: at_least_one_survivor
 
@@ -685,6 +714,10 @@ contains
       call cc%annual_fluxes%add(cc%daily_fluxes)
       call self%daily_fluxes%add(cc%daily_fluxes, cc%density)
 
+      ! running annual maximum (state at the end of the previous day; the end-of-year state is added in
+      ! annual_diagnostics)
+      cc%leafC_max = max(cc%leafC_max, cc%pleaf%c12)
+
       ! Reset daily variables
       cc%daily_fluxes = common_fluxes()
 
@@ -731,6 +764,7 @@ contains
       self%out_daily_tile(idoy, DAILY_TILE_SL_N       ) = self%psoil_sl%n14
       self%out_daily_tile(idoy, DAILY_TILE_INORG_N    ) = self%inorg%n14
       self%out_daily_tile(idoy, DAILY_TILE_N_UPTK     ) = self%daily_fluxes%Nup
+      self%out_daily_tile(idoy, DAILY_TILE_FAPAR      ) = 1.0 - self%f_light_forest_floor
     endif
 
     ! running annual sums
@@ -773,6 +807,9 @@ contains
       cc => it%cohort
 
       i = i + 1
+
+      ! annual maximum, including the end-of-year state
+      cc%leafC_max = max(cc%leafC_max, cc%pleaf%c12)
 
       if (cohort_reporting) then
 
@@ -826,6 +863,8 @@ contains
           self%out_annual_cohorts(i, ANNUAL_COHORTS_ROOT_N     ) = cc%proot%n14
           self%out_annual_cohorts(i, ANNUAL_COHORTS_SW_N       ) = cc%psapw%n14
           self%out_annual_cohorts(i, ANNUAL_COHORTS_HW_N       ) = cc%pwood%n14
+          self%out_annual_cohorts(i, ANNUAL_COHORTS_LEAF_C_MAX ) = cc%leafC_max
+          self%out_annual_cohorts(i, ANNUAL_COHORTS_ALEAF_MAX  ) = cc%leafarea_max()
           
           ! print *, 'NSC,NSN', self%out_annual_cohorts(i, ANNUAL_COHORTS_NSC), self%out_annual_cohorts(i, ANNUAL_COHORTS_NSN), cc%plabl%c12, cc%plabl%n14
           ! print *, 'Seed', self%out_annual_cohorts(i, ANNUAL_COHORTS_SEED_C     ), cc%pseed%c12, cc%pseed%n14

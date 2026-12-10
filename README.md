@@ -1,5 +1,5 @@
 [![R build status](https://github.com/geco-bern/rsofun/workflows/R-CMD-check/badge.svg)](https://github.com/geco-bern/rsofun/actions)
-[![codecov](https://codecov.io/gh/geco-bern/rsofun/branch/master/graph/badge.svg)](https://app.codecov.io/gh/geco-bern/rsofun)
+[![Codecov test coverage](https://codecov.io/gh/geco-bern/rsofun/graph/badge.svg)](https://app.codecov.io/gh/geco-bern/rsofun)
 [![DOI](https://zenodo.org/badge/154527907.svg)](https://doi.org/10.5281/zenodo.3712928)
 
 # rsofun

@@ -95,6 +95,7 @@ Model output for the aggregated land units (LU) is provided as a list containing
       \item{slowSoilN}{Slow soil nitrogen pool (kg N m\eqn{^{-2}}).}
       \item{mineralN}{Mineral nitrogen pool (kg N m\eqn{^{-2}}).}
       \item{N_uptk}{Nitrogen uptake (kg N m\eqn{^{-2}} day\eqn{^{-1}}).}
+      \item{fAPAR}{Fraction of incoming photosynthetically active radiation absorbed by the tile canopy (unitless).}
     }}
   \item{\code{output_annual_tile}}{A data.frame with annual outputs at tile level.
   \describe{
@@ -160,7 +161,9 @@ Model output for the aggregated land units (LU) is provided as a list containing
     \item{c_turnover_time}{Carbon turnover rate, calculated as the ratio between plant biomass and NPP (yr\eqn{^{-1}}).}
     \item{lu_fraction}{Fraction of BiomeE grid cell that is occupied by this land unit (LU tile) tile (unitless, or m\eqn{^{-2}} LU area per m\eqn{^{-2}} grid cell area).}
   }}
-  \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level.
+  \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level. At most
+  \code{NCohortMax} cohorts per year are reported (a constant of the Fortran code, currently 300);
+  further cohorts are missing from the output, with a warning.
   \describe{
     \item{year}{Year of the simulation.}
     \item{cID}{An integer indicating the cohort identity.}
@@ -176,10 +179,12 @@ Model output for the aggregated land units (LU) is provided as a list containing
     \item{dBA}{Basal area increment of a tree in this cohort (m\eqn{^2} tree\eqn{^{-1}} yr\eqn{^{-1}}).}
     \item{Acrown}{Crown area of a tree in this cohort (m\eqn{^2} tree\eqn{^{-1}}).}
     \item{Aleaf}{Total area of leaves (m\eqn{^2} tree\eqn{^{-1}}).}
+    \item{Aleaf_max}{Maximum of \code{Aleaf} during the year, i.e. of the daily states and the end-of-year state (m\eqn{^2} tree\eqn{^{-1}}).}
     \item{wood}{Sum of sapwood and heartwood biomass of a tree in this cohort (kg C tree\eqn{^{-1}}).}
     \item{NSC}{Non-structural carbon of a tree in this cohort (kg C tree\eqn{^{-1}}).}
     \item{seedC}{Biomass of seeds of a tree in this cohort (kg C tree\eqn{^{-1}}).}
     \item{leafC}{Biomass of leaves of a tree in this cohort (kg C tree\eqn{^{-1}}).}
+    \item{leafC_max}{Maximum of \code{leafC} during the year, i.e. of the daily states and the end-of-year state (kg C tree\eqn{^{-1}}).}
     \item{rootC}{Biomass of fine roots of a tree in this cohort (kg C tree\eqn{^{-1}}).}
     \item{sapwoodC}{Biomass of sapwood of a tree in this cohort (kg C tree\eqn{^{-1}}).}
     \item{heartwoodC}{Biomass of heartwood of a tree in this cohort (kg C tree\eqn{^{-1}}).}

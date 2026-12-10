@@ -1,12 +1,32 @@
 # rsofun (development version)
 
 ## BiomeEP: New features
+* Optional water limitation of BiomeE with P-model photosynthesis, by the new `params_species` columns
+  `soilm_thetastar` and `soilm_betao` (default `NA`: no water limitation and no transpiration, as before):
+  - `soilm_thetastar` is in mm of plant-available water, as in the P-model without BiomeE, capped at the
+    plant-available capacity `(FLDCAP - WILTPT) * 2000` mm (as in the phydro branch of rsofun).
+  - GPP is multiplied by the soil moisture stress function of the P-model (`calc_soilmstress()`, Stocker et al., 2020) 
+    of the plant-available water of the root zone in mm: the relative water of BiomeE's soil layers (0 at `WILTPT`,
+    1 at `FLDCAP`), weighted by the root fractions from `root_zeta` (then required), times that capacity.
+  - Leaf respiration is not reduced. 
+  - Cohorts transpire `1.6 GPP VPD / (ca - ci)` (stomatal conductance of the P-model at that GPP), at most their
+    water supply. The supply comes from the same `water_supply_layer()` as for `method_photosynth = "gs_leuning"`, 
+    but without its root conductance limit (`Kw_root` is not used): at most 25% of the plant-available water of 
+    a layer per time step, shared by fine root area among the cohorts with leaves and water limitation.
+    [[ Currently outcommented: Where the supply limits transpiration, GPP is reduced in proportion. ]]
+  - With daily time steps the daily mean VPD is used, so transpiration is likely underestimated.
 * Cohorts are now less aggressively merged. Cohort merging is needed for 
   lowering memory footprint of a simulation. Criteria for merging eligibility 
   of two cohorts now use modified limits for DBH differences:
   - for trees below 5 cm: criteria _remain as before_: i.e. either <= 0.001 m or <= 20%, and
-  - for trees above 5 cm: criteria were changed to absolute DBH difference of <= 0.01 m.
-* Added `output_daily_tile$Tksoil`, i.e. daily output of soil temperature
+  - for trees above 5 cm: criteria were changed to absolute DBH difference of < 0.01 m. 
+    (NOTE: actually for numerical reasons used thresholds are <= 0.009 m and <= 18%)
+* Added `output_daily_tile$Tksoil` and `output_daily_tile$fAPAR`, i.e. daily output of soil temperature and fAPAR on tile level.
+* Added `output_annual_cohorts$leafC_max` and `output_annual_cohorts$Aleaf_max`: the maximum leaf C and leaf area
+  per tree during the year (of the daily states and the end-of-year state), e.g. for the annual maximum LAI of
+  deciduous trees, which have no leaves at the end of the year. Available without daily output.
+* `output_annual_cohorts` (and the restart state) report up to 300 instead of 50 cohorts per year
+  (`NCohortMax`). Further cohorts are still missing from the output, now with a warning.
 * Added parameters allowing restarting a previous simulation where it has ended:
   * Added missing state variables to `output_annual_cohorts`:
     `seedN`,`leafN`,`rootN`,`sapwoodN`,`heartwoodN` (note d13C currently still not output)
@@ -21,8 +41,8 @@
     nitrogen pools. Namely: `init_fast_soil_N`, `init_slow_soil_N`, `init_pmicr_C`, 
     `init_pmicr_d13C`, `init_pmicr_N`, `init_wcl1`, `init_wcl2`, `init_wcl3`, `init_N0_ecosystem`. 
     If not provided, default values ensure backwards compatibility.
-* Added following optional parameters. Previously they were hardcoded. If not provided, default 
-  values ensure backwards compatibility. The parameters are (default):
+* Added following optional parameters to `params_species`. Previously they were hardcoded. 
+  If not provided, default values ensure backwards compatibility. The parameters are (default):
   `kphio`       (default = 0.05)  quantum yield efficiency at optimal temperature, mol mol-1.
   `beta`        (default = 146.0) unit cost ratio of carboxylation to transpiration, unitless.
   `rd_to_vcmax` (default = 0.014) Ratio of Rdark to Vcmax25, unitless.
@@ -34,7 +54,22 @@
   `A_mort`      (default = 9.0)   A coefficient in understory mortality rate correction, year-1 (deathrate = mortrate_d_u * (1+A*exp(B*DBH))/(1+exp(B*DBH))).
   `B_mort`      (default = -60.0) B coefficient in understory mortality rate correction, m-1 (deathrate = mortrate_d_u * (1+A*exp(B*DBH))/(1+exp(B*DBH))).
   `f_LFR_max`   (default = 0.85)  Max fraction of total C growth that is allocated to leaves and fine root (remaining C growth used for seeds and DBH growth), unitless.
+* Added following optional parameters to `params_siml`. Previously they were hardcoded. 
+  If not provided, default values ensure backwards compatibility. The parameters are (default):
+  `starvation_nsc_fraction`    (default = 0.01)          threshold for (background) carbon 
+  starvation whenever NSC as a fraction of bl_max is below that. Note that this process is 
+  separate from the additional process defined by `method_mortality = "cstarvation"`.
+  `min_cohort_density_tree_ha` (default = 0.25 trees/ha) lower threshold for low-density cohort cleanup
+  
+  Set either threshold to `-1` to disable its process. Existing drivers retain the previous default
+  thresholds.
 ## BiomeEP: (Potentially) Breaking changes
+* `run_biomee_f_bysite()` now reports unknown parameter column names in
+  `params_siml`, `params_tile`, `params_species`, `init_cohort`, and `init_soil`
+  instead of silently ignoring them. Missing required columns in `site_info`
+  and `forcing`, and duplicate names in all seven inputs, are reported early.
+  Extra site and forcing metadata remain supported. `forcing` is now checked 
+  and errors on invalid numeric inputs (e.g. negative pressure).
 * Removed dummy parameters in `params_species` for `run_biomee_f_bysite()`: 
   `Vmax`,`alphaBM`,`leafLS`,`lAImax`,`CNleaf0`,`gamma_L`,`Vannual`,
   `betaON`,`betaOFF`, `leaf_size` and in `params_tile`: `GR_factor`.
@@ -52,6 +87,8 @@
     remain backward-compatible, it was made optional. To recover previous behavior 
     do not provide this column.
   * Bugfix: `init_cohort$lu_index` is now correctly taken into account.
+  * Bugfix: the water supply of `method_photosynth = "gs_leuning"` (`water_supply_layer()`) used an undefined
+    scaling factor in soil layers without root water uptake potential (no effect on the package examples).
 * Internals:
   * Added check that all `species$LMA` >= `params_tile$LMAmin`
   * Added check that all `init_cohort$species` have a corresponding entry in `params_species`

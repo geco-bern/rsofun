@@ -5,6 +5,7 @@ module md_interface_in_biomee
   !----------------------------------------------------------------
   use md_params_core
   use, intrinsic :: iso_c_binding, only: c_double
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
 
   implicit none
 
@@ -21,12 +22,12 @@ module md_interface_in_biomee
                                           ! year (NOTE: can lead to non-compatible LMA and phenotype parameters)
 
   !===== Number of parameters
-  integer, public, parameter :: nvars_params_siml    = 11
+  integer, public, parameter :: nvars_params_siml    = 13
   integer, public, parameter :: nvars_site_info      = 4
   integer, public, parameter :: nvars_params_tile    = 20
   integer, public, parameter :: nvars_init_soil      = 14
   integer, public, parameter :: nvars_init_cohorts   = 24
-  integer, public, parameter :: nvars_params_species = 65
+  integer, public, parameter :: nvars_params_species = 67
   integer, public, parameter :: nvars_init_lu        = 5
 
   type init_lu_biomee
@@ -50,6 +51,8 @@ module md_interface_in_biomee
     logical :: do_closedN_run
     character(len=30) :: method_photosynth
     character(len=30) :: method_mortality
+    real :: starvation_nsc_fraction ! ratio;  -1 disables annual C starvation
+    real :: min_cohort_density      ! trees/m2; -1 disables cleanup
 
   contains
 
@@ -180,11 +183,18 @@ module md_interface_in_biomee
     real    :: kphio_par_a     ! shape parameter of temperature-dependency of quantum yield efficiency
     real    :: kphio_par_b     ! optimal temperature of quantum yield efficiency
 
+    !===== Water limitation of the P-model (no effect in gs_leuning option). NaN: no water limitation and no
+    !      transpiration (as before). Stress function calc_soilmstress() of the P-model (Stocker et al., 2020) of the
+    !      plant-available water in the root zone, relative to its capacity (0: WILTPT, 1: FLDCAP)
+    real    :: soilm_thetastar ! relative plant-available water below which GPP is reduced (unitless)
+    real    :: soilm_betao     ! GPP reduction factor at zero plant-available water (unitless)
+
     contains
 
       procedure init_pft_data
       procedure init_derived_species_data
       procedure populate_spec_data
+      procedure with_water_limitation
 
   end type params_species_biomee
 
@@ -334,6 +344,12 @@ contains
     end select
 
     self%steering_input%do_daily_reporting = int(params_siml(11)) /= 0
+    self%starvation_nsc_fraction = real(params_siml(12))
+    if (params_siml(13) < 0.0) then
+      self%min_cohort_density = -1.0 ! any value below 0 disables cleanup
+    else
+      self%min_cohort_density = real(params_siml(13)) / 10000.0 ! trees/ha to trees/m2
+    endif
 
   end subroutine populate_params_siml
 
@@ -491,6 +507,17 @@ contains
     self%tc_home = real( site_info(4) )
   end subroutine populate_site_info
   
+  pure logical function with_water_limitation(self)
+    !////////////////////////////////////////////////////////////////
+    ! Whether the species has the water limitation of the P-model, i.e. both soilm_thetastar and soilm_betao given
+    ! (not NaN, the default)
+    !----------------------------------------------------------------
+    class(params_species_biomee), intent(in) :: self
+
+    with_water_limitation = .not. (ieee_is_nan(self%soilm_thetastar) .or. ieee_is_nan(self%soilm_betao))
+
+  end function with_water_limitation
+
   subroutine populate_spec_data(self, params_species)
     class(params_species_biomee), intent(inout) :: self
     real(kind=c_double), dimension(nvars_params_species), intent(in) :: params_species
@@ -564,6 +591,10 @@ contains
     self%A_mort          = real( params_species(63))
     self%B_mort          = real( params_species(64))
     self%f_LFR_max       = real( params_species(65))
+
+    ! Water limitation of the P-model (NaN: none)
+    self%soilm_thetastar = real( params_species(66))
+    self%soilm_betao     = real( params_species(67))
 
     ! Following parameters are not yet populated and will be initialized with init_pft_data():
     !===== Population level variables

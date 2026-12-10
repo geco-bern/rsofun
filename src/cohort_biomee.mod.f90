@@ -76,6 +76,9 @@ module md_cohort
     real    :: NPPwood            = 0.0           ! C allocated to wood
     real    :: m_turnover         = 0.0           ! C turnover due to tissue turnover
 
+    !===== Annual maxima, kg tree-1
+    real    :: leafC_max          = 0.0           ! maximum leaf C of the year (of the daily and end-of-year states)
+
     !===== Water uptake-related variables
     real    :: WupL(MAX_LEVELS)   = 0.0           ! normalized vertical distribution of uptake
 
@@ -97,6 +100,7 @@ module md_cohort
 
       procedure NSNmax
       procedure leafarea
+      procedure leafarea_max
       procedure crownarea
       procedure height
       procedure dbh
@@ -202,6 +206,19 @@ contains
     res = self%pleaf%c12 / sp%LMA
   end function leafarea
 
+  pure function leafarea_max(self) result(res)
+    ! Maximum area of leaves of the year (leafarea() of leafC_max), m2 tree-1
+    real :: res
+    class(cohort_type), intent(in) :: self
+
+    ! Local variable
+    type(params_species_biomee) :: sp
+
+    sp = self%sp()
+
+    res = self%leafC_max / sp%LMA
+  end function leafarea_max
+
   pure function W_supply(self) result(res)
     ! Potential water uptake rate per unit time per tree
     real :: res
@@ -303,6 +320,9 @@ contains
       self%pseed = other%pseed * x1 + self%pseed * x2
       self%plabl = other%plabl * x1 + self%plabl * x2
 
+      ! Annual maxima (per tree)
+      self%leafC_max = other%leafC_max * x1 + self%leafC_max * x2
+
       ! Cohort age
       self%age = x1 * other%age + x2 * self%age
       self%topyear = x1 * other%topyear + x2 * self%topyear
@@ -342,6 +362,9 @@ contains
 
     self%m_turnover    = 0.0
     self%deathrate     = 0.0
+
+    ! annual maxima
+    self%leafC_max     = 0.0
   end subroutine reset_cohort_fluxes
 
   function can_be_merged_with(self, other) result(res)
@@ -371,8 +394,8 @@ contains
                       (self%layer > 1 .and. other%layer > 1))
 
       sameSizeTree = (spdata(self%species)%lifeform == 1).and.(spdata(other%species)%lifeform ==1) .and.( & ! both must be trees
-              (self_dbh >  0.05 .and. dbh_diff <= 0.01) .or. &                                            ! above 5cm if DBH diff <= 1cm
-              (self_dbh <= 0.05 .and. (dbh_diff/(self_dbh + other_dbh) < 0.1 ).or. (dbh_diff < 0.001)))   ! below 5cm if DBH diff <= 20% or <1mm
+              (self_dbh >  0.05 .and. dbh_diff <= 0.009) .or. &                                           ! above 5cm if DBH diff <= 1cm (actually 0.9cm)
+              (self_dbh <= 0.05 .and. (dbh_diff/(self_dbh + other_dbh) < 0.09 ).or. (dbh_diff < 0.001)))   ! below 5cm if DBH diff <= 20% or <1mm (actually <=18%)
 
       sameSizeGrass= (spdata(self%species)%lifeform == 0) .and. &
               (spdata(other%species)%lifeform == 0) .and. &

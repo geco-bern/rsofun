@@ -197,6 +197,8 @@
 #'         model. One of the following: "dbh" is size-dependent mortality, "const_selfthin"
 #'         is constant self thinning (in development), "cstarvation" is carbon starvation, and
 #'         "growthrate" is growth rate dependent mortality.}
+#'       \item{starvation_nsc_fraction}{Minimum nonstructural carbon as a fraction of maximum leaf biomass before a cohort is removed (optional). Defaults to 0.01 if not provided. Set to -1 to disable this starvation removal.}
+#'       \item{min_cohort_density_tree_ha}{Minimum cohort density in trees per hectare. Cohorts at or below this density are removed when at least one other cohort exceeds it (optional). Defaults to 0.25. Set to -1 to disable this cleanup.}
 #'       \item{do_daily_diagnostics}{Whether to output daily diagnostics ('output_daily_tile'). Default: True.}
 #'     }}
 #'   \item{site_info}{Site meta info in a data.frame.
@@ -219,8 +221,12 @@
 #'   \item{params_tile}{Tile-level model parameters, into a single row data.frame, including the following data:
 #'     \describe{
 #'       \item{soiltype}{Integer indicating the type of soil: Sand = 1, LoamySand = 2, SandyLoam = 3, SiltLoam = 4, FrittedClay = 5, Loam = 6, Clay = 7.}
-#'       \item{FLDCAP}{Field capacity (vol/vol). Water remaining in a soil after it has been thoroughly saturated and allowed to drain freely.}
-#'       \item{WILTPT}{Wilting point (vol/vol). Water content of a soil at which plants wilt and fail to recover.}
+#'       \item{FLDCAP}{Field capacity (vol/vol). Water remaining in a soil after it has been thoroughly saturated 
+#'         and allowed to drain freely. The soil of 2 m (layers of 0.05, 0.45 and 1.5 m) holds (FLDCAP - WILTPT) * 2000 mm 
+#'         of plant-available water, which caps soilm_thetastar of the water limitation of the P-model (see params_species). 
+#'         FLDCAP also sets the soil surface resistance to evaporation.}
+#'       \item{WILTPT}{Wilting point (vol/vol). Water content of a soil at which plants wilt and fail to recover. 
+#'         Plant-available water is the water above WILTPT.}
 #'       \item{K1}{Fast soil C decomposition rate (yr\eqn{^{-1}}).}
 #'       \item{K2}{Slow soil C decomposition rate (yr\eqn{^{-1}}).}
 #'       \item{K_nitrogen}{Mineral Nitrogen turnover rate (yr\eqn{^{-1}}).}
@@ -243,8 +249,10 @@
 #'       \item{alpha_FR}{Fine root turnover rate (yr\eqn{^{-1}}).}
 #'       \item{rho_FR}{Material density of fine roots (kg C m\eqn{^{-3}}).}
 #'       \item{root_r}{Radius of the fine roots, in m.}
-#'       \item{root_zeta}{e-folding parameter of root vertical distribution, in m.}
-#'       \item{Kw_root}{Fine root water conductivity (mol m\eqn{^{-2}} s\eqn{^{-1}} MPa\eqn{^{-1}}).}
+#'       \item{root_zeta}{e-folding parameter of root vertical distribution, in m. With the water limitation of the P-model 
+#'         (soilm_thetastar, soilm_betao), it sets the weights of the soil layers in the root zone and the uptake by layer.}
+#'       \item{Kw_root}{Fine root water conductivity (mol m\eqn{^{-2}} s\eqn{^{-1}} MPa\eqn{^{-1}}). Used by 
+#'         method_photosynth = "gs_leuning" only.}
 #'     }}\item{The following columns pertaining to the \bold{photosynthesis parameters}:}{\describe{
 #'       \item{wet_leaf_dreg}{Wet leaf photosynthesis down-regulation.}
 #'       \item{m_cond}{Factor of stomatal conductance.}
@@ -304,6 +312,20 @@
 #'       \item{NfixCost0}{Carbon cost of N fixation (kg C kg N\eqn{^{-1}}).}
 #'     }}\item{The following columns pertaining to the \bold{calibratable parameters}:}{\describe{
 #'       \item{LAI_light}{Maximum LAI limited by light.}
+#'     }}\item{The following columns pertaining to the \bold{water limitation} of the P-model (method_photosynth = "pmodel"; 
+#'          optional, default NA: no water limitation and no transpiration, as before). GPP is multiplied by the soil moisture 
+#'          stress function of the P-model (Stocker et al., 2020), a quadratic function of the plant-available water 
+#'          in the root zone in mm (the relative water of the soil layers, 0 at WILTPT and 1 at FLDCAP, weighted by the root fractions from root_zeta, 
+#'          times the plant-available capacity (FLDCAP - WILTPT) * 2000 mm). 
+#'          Transpiration follows from the stomatal conductance of the P-model at that GPP (1.6 GPP VPD / (ca - ci)) and is at most the water 
+#'          supply of the cohort. [[Currently outcommented: Where this limits it, GPP is reduced in proportion. ]] The supply is that of BiomeE's own water uptake 
+#'          (method_photosynth = "gs_leuning") without its root conductance limit (Kw_root is not used): at most a quarter of the 
+#'          plant-available water of a soil layer per time step, shared by fine root area among the cohorts with leaves and water limitation. 
+#'          Leaf respiration is not reduced. Both species parameters must be given (not NA) for both to take effect, and root_zeta is then required:}{\describe{
+#'       \item{soilm_thetastar}{Plant-available water of the root zone below which GPP is reduced (mm), as in the P-model without BiomeE 
+#'          (e.g. 0.6 * 240 mm). Capped at the plant-available capacity (FLDCAP - WILTPT) * 2000 mm, so that the reduction starts at a 
+#'          smaller fraction of the capacity in soils with a larger capacity.}
+#'       \item{soilm_betao}{GPP reduction factor at zero plant-available water (unitless, 0-1); 0: no GPP at WILTPT.}
 #'     }}
 #'   }}
 #'   \item{init_cohort}{A data.frame of initial cohort specifications, including

@@ -726,6 +726,8 @@ contains
       else
         shape_parameter = (betao - 1.0) / thetastar**2
         outstress = shape_parameter * (wcont - thetastar)**2 + 1.0
+        ! NOTE: above only depends on the ratio of wcont/thetastar [(betao - 1.0) * (wcont/thetastar - 1.0)**2 + 1.0], 
+        !       hence relative amounts can equally be used.
         outstress = max( 0.0, min( 1.0, outstress ) )
       end if
     end if

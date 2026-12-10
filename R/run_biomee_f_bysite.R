@@ -69,6 +69,7 @@
 #'       \item{slowSoilN}{Slow soil nitrogen pool (kg N m\eqn{^{-2}}).}
 #'       \item{mineralN}{Mineral nitrogen pool (kg N m\eqn{^{-2}}).}
 #'       \item{N_uptk}{Nitrogen uptake (kg N m\eqn{^{-2}} day\eqn{^{-1}}).}
+#'       \item{fAPAR}{Fraction of incoming photosynthetically active radiation absorbed by the tile canopy (unitless).}
 #'     }}
 #'   \item{\code{output_annual_tile}}{A data.frame with annual outputs at tile level.
 #'   \describe{
@@ -134,7 +135,9 @@
 #'     \item{c_turnover_time}{Carbon turnover rate, calculated as the ratio between plant biomass and NPP (yr\eqn{^{-1}}).}
 #'     \item{lu_fraction}{Fraction of BiomeE grid cell that is occupied by this land unit (LU tile) tile (unitless, or m\eqn{^{-2}} LU area per m\eqn{^{-2}} grid cell area).}
 #'   }}
-#'   \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level.
+#'   \item{\code{output_annual_cohorts}}{A data.frame of annual outputs at the cohort level. At most
+#'   \code{NCohortMax} cohorts per year are reported (a constant of the Fortran code, currently 300);
+#'   further cohorts are missing from the output, with a warning.
 #'   \describe{
 #'     \item{year}{Year of the simulation.}
 #'     \item{cID}{An integer indicating the cohort identity.}
@@ -150,10 +153,12 @@
 #'     \item{dBA}{Basal area increment of a tree in this cohort (m\eqn{^2} tree\eqn{^{-1}} yr\eqn{^{-1}}).}
 #'     \item{Acrown}{Crown area of a tree in this cohort (m\eqn{^2} tree\eqn{^{-1}}).}
 #'     \item{Aleaf}{Total area of leaves (m\eqn{^2} tree\eqn{^{-1}}).}
+#'     \item{Aleaf_max}{Maximum of \code{Aleaf} during the year, i.e. of the daily states and the end-of-year state (m\eqn{^2} tree\eqn{^{-1}}).}
 #'     \item{wood}{Sum of sapwood and heartwood biomass of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{NSC}{Non-structural carbon of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{seedC}{Biomass of seeds of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{leafC}{Biomass of leaves of a tree in this cohort (kg C tree\eqn{^{-1}}).}
+#'     \item{leafC_max}{Maximum of \code{leafC} during the year, i.e. of the daily states and the end-of-year state (kg C tree\eqn{^{-1}}).}
 #'     \item{rootC}{Biomass of fine roots of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{sapwoodC}{Biomass of sapwood of a tree in this cohort (kg C tree\eqn{^{-1}}).}
 #'     \item{heartwoodC}{Biomass of heartwood of a tree in this cohort (kg C tree\eqn{^{-1}}).}
@@ -371,6 +376,7 @@ build_lu_out <- function(biomeeout, lu, trimmed_object) {
   # annual cohorts
   output_annual_cohorts <- annual_cohort_output(biomeeout[[3]][,,,lu,drop=FALSE])
   # biomeeout[[3]] === output_annual_cohorts has dimension(NCohortMax, nt_annual_trans, nvars_annual_cohorts, n_lu)
+  warn_missing_cohorts(output_annual_cohorts, output_annual_tile, n_cohort_max = dim(biomeeout[[3]])[1])
 
   # restart state
   restart_init_cohort <- restart_cohort_output(biomeeout[[5]][,,lu,drop=FALSE])
@@ -396,7 +402,93 @@ build_lu_out <- function(biomeeout, lu, trimmed_object) {
 
 `%nin%` <- Negate(`%in%`)
 
+# Check names before adding defaults, so misspelled inputs cannot be ignored.
+check_biomee_input_names <- function(driver_element, input, required = character(), allowed = NULL) {
+  input_names <- names(driver_element)
+  if (is.null(input_names) || anyNA(input_names) || any(input_names == "")) {
+    stop(sprintf("'%s' must have nonempty column names.", input), call. = FALSE)
+  }
+  duplicates <- unique(input_names[duplicated(input_names)])
+  if (length(duplicates)) {
+    stop(sprintf("Duplicate column name(s) in '%s': %s.", input,
+                 paste(sprintf("'%s'", duplicates), collapse = ", ")), call. = FALSE)
+  }
+  if (!is.null(allowed)) {
+    unknown <- setdiff(input_names, allowed)
+    if (length(unknown)) {
+      format_unknown <- function(name) {
+        distances <- utils::adist(name, allowed)
+        closest <- which.min(distances)
+        suggestion <- if (length(closest) && distances[closest] <= 3L) {
+          sprintf(" (did you mean '%s'?)", allowed[closest])
+        } else {""}
+        paste0("'", name, "'", suggestion)
+      }
+      stop(sprintf("Unknown column name(s) in '%s': %s.", input,
+                   paste(vapply(unknown, format_unknown, character(1)),
+                         collapse = ", ")), call. = FALSE)
+    }
+  }
+  missing <- setdiff(required, input_names)
+  if (length(missing)) {
+    stop(sprintf("Missing required column name(s) in '%s': %s.", input,
+                 paste(sprintf("'%s'", missing), collapse = ", ")), call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+# These names mirror the fields selected by prepare_*(), plus accepted metadata
+# and deprecated columns that are still handled by the build/prepare layer.
+biomee_allowed_input_names <- list(
+  params_siml = c(
+    "spinup", "spinupyears", "recycle", "firstyeartrend", "nyeartrend",
+    "steps_per_day", "do_U_shaped_mortality", "do_closedN_run", 
+    "code_method_photosynth", "code_method_mortality",
+    "do_daily_diagnostics", 
+    "starvation_nsc_fraction", "min_cohort_density_tree_ha", 
+    "method_photosynth", "method_mortality"
+  ),
+  params_tile = c(
+    "soiltype", "FLDCAP", "WILTPT", "K1", "K2",
+    "K_nitrogen", "MLmixRatio", "etaN", "LMAmin", "fsc_fine",
+    "fsc_wood", "GR_factor", "l_fract", "retransN", "f_initialBSW",
+    "f_N_add", "tf_base", "tau_acclim", "CN0metabolicL", "CN0structuralL"
+  ),
+  params_species = c(
+    "lifeform", "phenotype", "pt", "alpha_FR", "rho_FR",
+    "root_r", "root_zeta", "Kw_root", "leaf_size", "Vmax",
+    "Vannual", "wet_leaf_dreg", "m_cond", "alpha_phot", "gamma_L",
+    "gamma_LN", "gamma_SW", "gamma_FR", "tk_crit", "tk_crit_on",
+    "gdd_crit", "betaON", "betaOFF", "alphaHT", "thetaHT",
+    "alphaCA", "thetaCA", "alphaBM", "thetaBM", "seedlingsize",
+    "maturalage", "v_seed", "mortrate_d_c", "mortrate_d_u", "LMA",
+    "leafLS", "LNbase", "CNleafsupport", "rho_wood", "taperfactor",
+    "lAImax", "tauNSC", "fNSNmax", "phiCSA", "CNleaf0",
+    "CNsw0", "CNwood0", "CNroot0", "CNseed0", "Nfixrate0",
+    "NfixCost0", "internal_gap_frac", "kphio", "phiRL", "LAI_light",
+    "beta", "rd_to_vcmax", "kc_jmax", "kphio_par_a", "kphio_par_b",
+    "extinct", "kappa", "A_mort", "B_mort", "f_LFR_max",
+    "soilm_thetastar", "soilm_betao",
+    "species"
+  ),
+  init_cohort = c(
+    "init_cohort_species", "init_cohort_nindivs", "init_cohort_age", 
+    "init_cohort_bl", "init_cohort_br", "init_cohort_bsw", "init_cohort_bHW", 
+    "init_cohort_seedC", "init_cohort_nsc", 
+    "init_cohort_bl_n14", "init_cohort_br_n14", "init_cohort_bsw_n14", "init_cohort_bHW_n14", 
+    "init_cohort_seedC_n14", "init_cohort_nsc_n14",
+    "lu_index", "restart_status", "restart_layer", "restart_firstlayer", "restart_gdd",
+    "restart_leaf_age", "restart_topyear", "restart_bl_max", "restart_br_max", "init_n_cohorts"
+  ),
+  init_soil = c(
+    "init_fast_soil_C", "init_slow_soil_C", "init_Nmineral", "N_input", "init_fast_soil_N",
+    "init_slow_soil_N", "init_pmicr_C", "init_pmicr_d13C", "init_pmicr_N", "init_wcl1",
+    "init_wcl2", "init_wcl3", "init_N0_ecosystem", "restart_tk_pheno"
+  )
+)
+
 build_site_info <- function(site_info, forcing){
+  check_biomee_input_names(site_info, "site_info", required = c("lon", "lat", "elv"))
   
   # Add tc_home to site_info 
   if ("tc_home" %in% names(site_info)) {
@@ -443,6 +535,7 @@ build_site_info <- function(site_info, forcing){
 }
 
 build_params_siml <- function(params_siml, forcing_years, makecheck){
+  check_biomee_input_names(params_siml, "params_siml", allowed = biomee_allowed_input_names$params_siml)
   if ("spinup" %nin% names(params_siml))
     params_siml$spinup <- params_siml$spinupyears > 0
   else if (params_siml$spinup != (params_siml$spinupyears > 0)) {
@@ -458,6 +551,20 @@ build_params_siml <- function(params_siml, forcing_years, makecheck){
   # If not provided, we anchor to 0, meaning that spinup years are negative and transient years are positive.
   if ("firstyeartrend" %nin% names(params_siml)) {
     params_siml$firstyeartrend <- 0
+  }
+  # Default value for starvation_nsc_fraction and min_cohort_density_tree_ha
+  if ("starvation_nsc_fraction" %nin% names(params_siml)) {
+    params_siml$starvation_nsc_fraction <- 0.01
+  }
+  if ("min_cohort_density_tree_ha" %nin% names(params_siml)) {
+    params_siml$min_cohort_density_tree_ha <- 0.25
+  }
+  # and check values of starvation_nsc_fraction, min_cohort_density_tree_ha
+  for (name in c("starvation_nsc_fraction", "min_cohort_density_tree_ha")) {
+    value <- params_siml[[name]]
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || (value < 0 && value != -1)) {
+      stop(sprintf("'params_siml$%s' must be nonnegative or -1 to disable it.", name))
+    }
   }
 
   # Types of photosynthesis model
@@ -519,6 +626,7 @@ build_params_siml <- function(params_siml, forcing_years, makecheck){
 }
 
 build_params_tile <- function(params_tile){
+  check_biomee_input_names(params_tile, "params_tile", allowed = biomee_allowed_input_names$params_tile)
   # a) Ensure certain unused legacy parameters (if provided) are NA.
   # If any other value is received an error is emitted.
   # If not provided set them to NA.
@@ -552,6 +660,7 @@ build_params_tile <- function(params_tile){
   return(params_tile)
 }
 build_params_species <- function(params_species, params_tile_arg = NULL){
+  check_biomee_input_names(params_species, "params_species", allowed = biomee_allowed_input_names$params_species)
   # a) Ensure params_species$LMA >= params_tileLMAmin
   if (!is.null(params_tile_arg)){ # only check if provided
     if (!all(params_species$LMA >= params_tile_arg$LMAmin)){stop("LMA of all species must be >= LMAmin")}
@@ -612,10 +721,22 @@ build_params_species <- function(params_species, params_tile_arg = NULL){
   if ("f_LFR_max" %nin% names(params_species)) { # !===== Ensheng's growth parameters
     params_species$f_LFR_max <- 0.85 # Max fraction of total C growth that is allocated to leaves and fine root (remaining C growth used for seeds and DBH growth)
   }
+  # Water limitation of the P-model: NA means no limitation (and no transpiration)
+  if ("soilm_thetastar" %nin% names(params_species)) {
+    params_species$soilm_thetastar <- NA_real_
+  }
+  if ("soilm_betao" %nin% names(params_species)) {
+    params_species$soilm_betao <- NA_real_
+  }
+  with_water_limitation <- !is.na(params_species$soilm_thetastar) & !is.na(params_species$soilm_betao)
+  if (any(with_water_limitation & is.na(params_species$root_zeta))) {
+    stop("'params_species': species with water limitation (soilm_thetastar, soilm_betao) need root_zeta.")
+  }
   return(params_species)
 }
 
 build_init_cohort <- function(init_cohort, params_species){
+  check_biomee_input_names(init_cohort, "init_cohort", allowed = biomee_allowed_input_names$init_cohort)
   if ("init_cohort_species" %nin% names(init_cohort)) {
     stop("'init_cohort' must contain 'init_cohort_species'.")
   }
@@ -731,6 +852,7 @@ build_init_cohort <- function(init_cohort, params_species){
 }
 
 build_init_soil <- function(init_soil, init_cohort, params_tile){
+  check_biomee_input_names(init_soil, "init_soil", allowed = biomee_allowed_input_names$init_soil)
   if ("init_fast_soil_N" %nin% names(init_soil)) {
     init_soil$init_fast_soil_N = init_soil$init_fast_soil_C / params_tile$CN0metabolicL # former default
   }
@@ -775,7 +897,70 @@ build_init_soil <- function(init_soil, init_cohort, params_tile){
 }
 
 build_forcing <- function(forcing){
-  #browser() # currently build_forcing has no-effect
+  check_biomee_input_names(forcing, "forcing",
+                           required = c("date", "ppfd", "temp", "vpd",
+                                        "rain", "wind", "patm", "co2"))
+  if (!(inherits(forcing$date, "Date") || inherits(forcing$date, "POSIXt")) ||
+      any(!is.finite(as.numeric(forcing$date)))) {
+    stop("'forcing$date' must contain finite Date or POSIXt values without missing dates.",
+         call. = FALSE)
+  }
+  # Repeated dates are valid for subdaily forcing; backwards dates are not.
+  if (is.unsorted(forcing$date)) {
+    stop("'forcing$date' must be in chronological order.", call. = FALSE)
+  }
+
+  # Broad terrestrial bounds also catch unit mistakes (kPa instead of Pa,
+  # Kelvin instead of deg C) and -9999 sentinels. Never fill or clip here:
+  # repairs belong in the data preparation pipeline, not in the model runner.
+  limits <- list(
+    ppfd = c(0, Inf), 
+    temp = c(-100, 100), 
+    vpd = c(0, Inf),
+    rain = c(0, Inf), 
+    wind = c(0, Inf), 
+    patm = c(10000, 120000),
+    co2 = c(1, Inf)
+  )
+  units <- c(
+    ppfd = "mol m-2 s-1", 
+    temp = "deg C", 
+    vpd = "Pa",
+    rain = "mm s-1", 
+    wind = "m s-1", 
+    patm = "Pa", 
+    co2 = "ppm")
+  problems <- character()
+  for (variable in names(limits)) {
+    values <- forcing[[variable]]
+    bounds <- limits[[variable]]
+    if (!is.numeric(values) || !is.null(dim(values))) {
+      problems <- c(
+        problems, 
+        sprintf("'%s' must be a numeric vector (%s).", variable, units[[variable]]))
+      next
+    }
+    invalid <- !is.finite(values) | values < bounds[1] | values > bounds[2]
+    rows <- which(invalid)
+    if (length(rows)) {
+      examples <- head(rows, 5L)
+      locations <- sprintf("row %d (%s): %s", 
+                           examples,
+                           as.character(forcing$date[examples]),
+                           format(values[examples], 
+                           trim = TRUE))
+      rule <- sprintf("finite and in [%s, %s]", bounds[1], bounds[2])
+      problems <- c(
+        problems, 
+        sprintf(
+          "'%s' must be %s %s; %d invalid value(s): %s%s.",
+          variable, rule, units[[variable]], length(rows), paste(locations, collapse = "; "), 
+          if (length(rows) > 5L) "; ..." else ""))
+    }
+  }
+  if (length(problems)) {
+    stop(paste(c("Invalid BiomeE forcing:", problems), collapse = "\n"), call. = FALSE)
+  }
   return(forcing)
 }
 
@@ -791,7 +976,9 @@ prepare_params_siml <- function(params_siml){
     "do_closedN_run",
     "code_method_photosynth",
     "code_method_mortality",
-    "do_daily_diagnostics"
+    "do_daily_diagnostics",
+    "starvation_nsc_fraction",
+    "min_cohort_density_tree_ha"
   )
 
   return(params_siml)
@@ -1028,6 +1215,8 @@ prepare_params_species <- function(params_species){
     "A_mort",
     "B_mort",
     "f_LFR_max",
+    "soilm_thetastar", # NA: no water limitation
+    "soilm_betao"      # NA: no water limitation
   )
   return(params_species)
 }
@@ -1089,7 +1278,8 @@ daily_tile_output <- function(raw_data) {
     "fastSoilN",
     "slowSoilN",
     "mineralN",
-    "N_uptk"
+    "N_uptk",
+    "fAPAR"
   )
   return(df)
 }
@@ -1242,6 +1432,28 @@ restart_soil_output <- function(raw_data){
   df
 }
 
+# Warn if output_annual_cohorts misses cohorts: at most NCohortMax cohorts per year are reported. A year misses
+# cohorts if it has NCohortMax cohorts and their stems do not add up to the stems of the tile.
+warn_missing_cohorts <- function(output_annual_cohorts, output_annual_tile, n_cohort_max, tol = 1e-4){
+  if (NROW(output_annual_cohorts) == 0) return(invisible(NULL))
+  n_cohorts <- table(output_annual_cohorts$year)
+  years_full <- as.numeric(names(n_cohorts)[n_cohorts >= n_cohort_max])
+  if (length(years_full) == 0) return(invisible(NULL))
+  stems_cohorts <- tapply(output_annual_cohorts$density, output_annual_cohorts$year, sum)[as.character(years_full)]
+  stems_tile <- output_annual_tile$Density[match(years_full, output_annual_tile$year)]
+  missing <- 1 - stems_cohorts / stems_tile
+  years_missing <- years_full[!is.na(missing) & missing > tol]
+  if (length(years_missing) > 0) {
+    warning(sprintf(paste(
+      "output_annual_cohorts misses cohorts in %i of %i years: there were more than NCohortMax = %i cohorts,",
+      "up to %.1f%% of the stems are missing (years %s)"),
+      length(years_missing), length(n_cohorts), n_cohort_max, 100 * max(missing, na.rm = TRUE),
+      paste(c(utils::head(years_missing, 5), if (length(years_missing) > 5) "..."), collapse = ", ")),
+      call. = FALSE)
+  }
+  invisible(years_missing)
+}
+
 annual_cohort_output <- function(raw_data){
   vars_annual_cohorts <- c(
     "cohort",      # ANNUAL_COHORTS_ID             =  1
@@ -1283,7 +1495,9 @@ annual_cohort_output <- function(raw_data){
     "leafN",       # ANNUAL_COHORTS_LEAF_N         = 37
     "rootN",       # ANNUAL_COHORTS_ROOT_N         = 38
     "sapwoodN",    # ANNUAL_COHORTS_SW_N           = 39
-    "heartwoodN"   # ANNUAL_COHORTS_HW_N           = 40
+    "heartwoodN",  # ANNUAL_COHORTS_HW_N           = 40
+    "leafC_max",   # ANNUAL_COHORTS_LEAF_C_MAX     = 41
+    "Aleaf_max"    # ANNUAL_COHORTS_ALEAF_MAX      = 42
   )
 
   # biomeeout[[3]] === output_annual_cohorts      has dimension(NCohortMax, nt_annual_trans, nvars_annual_cohorts, n_lu)
@@ -1302,7 +1516,6 @@ annual_cohort_output <- function(raw_data){
   df$year[df$year <= 0] <- NA
   df <- df[!is.na(df$year), ]
 
-  # TODO: add warning if values in cohort column reach 50, since this means there was some cohort overflow (i.e. more cohorts than the maximum allowed by the model)
 
   # remove confusing cohort column: 
   # #' \item{cohort}{An index of the cohorts (unused, since this changes from year to year.)}
