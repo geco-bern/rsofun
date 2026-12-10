@@ -113,6 +113,7 @@
   * Bugfix: the water supply of `method_photosynth = "gs_leuning"` (`water_supply_layer()`) used an undefined
     scaling factor in soil layers without root water uptake potential (no effect on the package examples).
 * Internals:
+  * Added check (in the C wrapper) that the inputs have the number of columns that the Fortran code reads
   * Added check that all `species$LMA` >= `params_tile$LMAmin`
   * Added check that all `init_cohort$species` have a corresponding entry in `params_species`
 

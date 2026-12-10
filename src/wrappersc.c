@@ -153,13 +153,28 @@ extern SEXP pmodel_onestep_f_C(
 /////////////////////////////////////////////////////////////
 // biomee
 /////////////////////////////////////////////////////////////
-// Must equal the Fortran parameters 
-// NCohortMax (src/vegetation_tile_biomee.mod.f90: maximum number of cohorts in the annual cohort output and in the restart state), 
-// nvars_annual_cohorts (src/interface_out_biosphere_biomee.mod.f90) and 
-// nvars_init_cohorts (src/interface_in_biosphere_biomee.mod.f90)
+// Must equal the Fortran parameters
+// NCohortMax (src/vegetation_tile_biomee.mod.f90: maximum number of cohorts in the annual cohort output and in the restart state),
+// nvars_annual_cohorts (src/interface_out_biosphere_biomee.mod.f90),
+// nvars_forcing (src/forcing_siterun_biomee.mod.f90) and
+// nvars_init_cohorts, nvars_params_siml, ... (src/interface_in_biosphere_biomee.mod.f90)
 #define BIOMEE_NCOHORTMAX           300
 #define BIOMEE_NVARS_ANNUAL_COHORTS 42
 #define BIOMEE_NVARS_INIT_COHORTS   24
+#define BIOMEE_NVARS_PARAMS_SIML    14
+#define BIOMEE_NVARS_SITE_INFO      4
+#define BIOMEE_NVARS_PARAMS_TILE    20
+#define BIOMEE_NVARS_PARAMS_SPECIES 71
+#define BIOMEE_NVARS_INIT_SOIL      14
+#define BIOMEE_NVARS_FORCING        8
+#define BIOMEE_NVARS_INIT_LU        5
+
+// Fortran reads a fixed number of columns of each input (the parameters above): stop with an error instead of
+// letting it read past the end of an input with too few columns (results would depend on the memory there)
+static void biomee_check_ncols(SEXP x, int ncols_fortran, const char *name){
+    if (ncols(x) != ncols_fortran)
+        error("biomee_f_C: '%s' has %d columns, but the Fortran code reads %d", name, ncols(x), ncols_fortran);
+}
 
 void F77_NAME(biomee_f)(
     double *params_siml,
@@ -203,6 +218,16 @@ extern SEXP biomee_f_C(
     SEXP n_annual_trans
     ){
 
+    // Number of columns of the inputs, as read by Fortran
+    biomee_check_ncols(params_siml,    BIOMEE_NVARS_PARAMS_SIML,    "params_siml");
+    biomee_check_ncols(site_info,      BIOMEE_NVARS_SITE_INFO,      "site_info");
+    biomee_check_ncols(params_tile,    BIOMEE_NVARS_PARAMS_TILE,    "params_tile");
+    biomee_check_ncols(params_species, BIOMEE_NVARS_PARAMS_SPECIES, "params_species");
+    biomee_check_ncols(init_cohort,    BIOMEE_NVARS_INIT_COHORTS,   "init_cohort");
+    biomee_check_ncols(init_soil,      BIOMEE_NVARS_INIT_SOIL,      "init_soil");
+    biomee_check_ncols(forcing,        BIOMEE_NVARS_FORCING,        "forcing");
+    biomee_check_ncols(init_lu,        BIOMEE_NVARS_INIT_LU,        "init_lu");
+
     // Number of time steps (same in forcing and output)
     int nt_daily = asInteger(n_daily);
     int nt_annual = asInteger(n_annual);
@@ -242,7 +267,7 @@ extern SEXP biomee_f_C(
 
     SEXP output_annual_aggregated  = PROTECT( allocMatrix(REALSXP, nt_annual, 71) );
     SEXP output_restart_cohorts    = PROTECT( alloc3DArray(REALSXP, BIOMEE_NCOHORTMAX, BIOMEE_NVARS_INIT_COHORTS, n_lu) );
-    SEXP output_restart_soil       = PROTECT( allocMatrix(REALSXP, 14, n_lu) );
+    SEXP output_restart_soil       = PROTECT( allocMatrix(REALSXP, BIOMEE_NVARS_INIT_SOIL, n_lu) );
     /****************/
 
     // Fortran subroutine call
