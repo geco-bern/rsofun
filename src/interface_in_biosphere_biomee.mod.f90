@@ -22,7 +22,7 @@ module md_interface_in_biomee
                                           ! year (NOTE: can lead to non-compatible LMA and phenotype parameters)
 
   !===== Number of parameters
-  integer, public, parameter :: nvars_params_siml    = 13
+  integer, public, parameter :: nvars_params_siml    = 14
   integer, public, parameter :: nvars_site_info      = 4
   integer, public, parameter :: nvars_params_tile    = 20
   integer, public, parameter :: nvars_init_soil      = 14
@@ -53,6 +53,7 @@ module md_interface_in_biomee
     character(len=30) :: method_mortality
     real :: starvation_nsc_fraction ! ratio;  -1 disables annual C starvation
     real :: min_cohort_density      ! trees/m2; -1 disables cleanup
+    integer :: species_recovery_years ! years; < 1 disables the recovery of species that died out
 
   contains
 
@@ -359,6 +360,7 @@ contains
     else
       self%min_cohort_density = real(params_siml(13)) / 10000.0 ! trees/ha to trees/m2
     endif
+    self%species_recovery_years = int(params_siml(14))
 
   end subroutine populate_params_siml
 

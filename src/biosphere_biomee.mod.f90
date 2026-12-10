@@ -122,6 +122,11 @@ contains
     ! seed C and germination probability (~Eq. 1 in Weng et al., 2015 BG)
     call vegn_reproduction( vegn )
 
+    ! Species recovery (adapted from BiomeESS for global simulations): every species_recovery_years, seed again the species that died out in the tile
+    if (inputs%params_siml%species_recovery_years > 0) then
+      if (modulo(steering_state%year, inputs%params_siml%species_recovery_years) == 0) call vegn%recover_species()
+    endif
+
     !===== Re-organize cohorts
     call vegn%relayer()
     call vegn%reduce()

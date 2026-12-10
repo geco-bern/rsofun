@@ -202,6 +202,7 @@ module md_vegetation_tile_biomee
 
     procedure plant2soil
     procedure initialize_vegn_tile
+    procedure recover_species
     procedure :: aggregate_pools_across_cohorts
     procedure :: lu_props
     procedure :: export_restart_state
@@ -213,6 +214,8 @@ module md_vegetation_tile_biomee
     procedure, private :: split_cohort
     procedure, private :: zero_daily_diagnostics
     procedure, private :: kill_cohort
+    procedure, private :: seed_init_cohort
+    procedure, private :: is_recovery_template
 
   end type vegn_tile_type
 
@@ -1084,8 +1087,6 @@ contains
     integer :: i, init_n_cohorts
     logical :: has_restart_state
     type(cohort_type), pointer :: cc
-    type(cohort_stack_item), pointer :: new
-    type(params_species_biomee) :: sp
 
     ! Initialize lu_index
     self%lu_index = lu_index
@@ -1107,32 +1108,10 @@ contains
         ! climate of the gridcell
         if (inputs%init_cohort(i)%restart_status < 0) then
           if (.not. inputs%params_species(inputs%init_cohort(i)%init_cohort_species)%can_establish( &
-                  bioclim%tk_cold, bioclim%gdd5)) cycle
+                  bioclim%tk_cold, bioclim%gdd5)) cycle ! cycle stops current iter and jumps to next i
         end if
 
-        new => self%create_cohort()
-        cc => new%cohort
-        cc%species   = inputs%init_cohort(i)%init_cohort_species
-        cc%density   = inputs%init_cohort(i)%init_cohort_density ! trees/m2
-        cc%age       = inputs%init_cohort(i)%init_cohort_age ! years
-
-        sp = cc%sp() ! careful this uses cc%species, ensure cc%sp() is called only after setting cc%species
-
-        ! C pools
-        cc%plabl%c12 = inputs%init_cohort(i)%init_cohort_nsc
-        cc%psapw%c12 = inputs%init_cohort(i)%init_cohort_bsw
-        cc%pwood%c12 = inputs%init_cohort(i)%init_cohort_bHW
-        cc%pleaf%c12 = inputs%init_cohort(i)%init_cohort_bl
-        cc%proot%c12 = inputs%init_cohort(i)%init_cohort_br
-        cc%pseed%c12 = inputs%init_cohort(i)%init_cohort_seedC
-
-        ! N pools
-        cc%plabl%n14 = inputs%init_cohort(i)%init_cohort_nsc_n14
-        cc%psapw%n14 = inputs%init_cohort(i)%init_cohort_bsw_n14
-        cc%pwood%n14 = inputs%init_cohort(i)%init_cohort_bHW_n14
-        cc%pleaf%n14 = inputs%init_cohort(i)%init_cohort_bl_n14
-        cc%proot%n14 = inputs%init_cohort(i)%init_cohort_br_n14
-        cc%pseed%n14 = inputs%init_cohort(i)%init_cohort_seedC_n14
+        cc => self%seed_init_cohort(i)
 
         ! Other memory variables (needed for restarting a simulation)
         if (inputs%init_cohort(i)%restart_status >= 0) then
@@ -1207,6 +1186,134 @@ contains
     !self%initialN0 =  self%totN
 
   end subroutine initialize_vegn_tile
+
+  function seed_init_cohort( self, i ) result( cc )
+    !////////////////////////////////////////////////////////////////////////
+    ! Create a cohort with the species, density, age, and C and N pools
+    ! of init_cohort(i) (without its restart state) and return it.
+    !------------------------------------------------------------------------
+    class(vegn_tile_type), intent(inout) :: self
+    integer, intent(in) :: i
+    type(cohort_type), pointer :: cc
+
+    ! Local variables
+    type(cohort_stack_item), pointer :: new
+
+    new => self%create_cohort()
+    cc => new%cohort
+    cc%species   = inputs%init_cohort(i)%init_cohort_species
+    cc%density   = inputs%init_cohort(i)%init_cohort_density ! trees/m2
+    cc%age       = inputs%init_cohort(i)%init_cohort_age ! years
+
+    ! C pools
+    cc%plabl%c12 = inputs%init_cohort(i)%init_cohort_nsc
+    cc%psapw%c12 = inputs%init_cohort(i)%init_cohort_bsw
+    cc%pwood%c12 = inputs%init_cohort(i)%init_cohort_bHW
+    cc%pleaf%c12 = inputs%init_cohort(i)%init_cohort_bl
+    cc%proot%c12 = inputs%init_cohort(i)%init_cohort_br
+    cc%pseed%c12 = inputs%init_cohort(i)%init_cohort_seedC
+
+    ! N pools
+    cc%plabl%n14 = inputs%init_cohort(i)%init_cohort_nsc_n14
+    cc%psapw%n14 = inputs%init_cohort(i)%init_cohort_bsw_n14
+    cc%pwood%n14 = inputs%init_cohort(i)%init_cohort_bHW_n14
+    cc%pleaf%n14 = inputs%init_cohort(i)%init_cohort_bl_n14
+    cc%proot%n14 = inputs%init_cohort(i)%init_cohort_br_n14
+    cc%pseed%n14 = inputs%init_cohort(i)%init_cohort_seedC_n14
+
+  end function seed_init_cohort
+
+  subroutine recover_species( self )
+    !////////////////////////////////////////////////////////////////////////
+    ! Species recovery (BiomeESS, vegn_species_recovery, Weng 2018): seed
+    ! again, as at a cold start, the cohorts of init_cohort (rows without
+    ! restart state) whose species has no cohort left in this tile and can
+    ! establish in the climate of the gridcell (bioclimatic limits).
+    ! A species whose cohorts all have a density at or below the threshold
+    ! of the low-density cleanup (min_cohort_density) counts as died out:
+    ! these cohorts are removed first. (The cleanup keeps such cohorts when
+    ! no other cohort exceeds the threshold; their density then decays
+    ! towards zero and their N per individual grows until it overflows.)
+    ! The C and N of the new cohorts are taken from the slow soil pool, at
+    ! most 99% of it (as in BiomeESS); what it cannot provide enters from
+    ! outside the tile.
+    !------------------------------------------------------------------------
+    class(vegn_tile_type), intent(inout) :: self
+
+    ! Local variables
+    logical, dimension(size(inputs%params_species)) :: has_cohort_above_mindensity, recovers
+    type(cohort_stack_item), pointer :: it
+    type(cohort_type), pointer :: cc
+    real :: mindensity       ! trees/m2
+    real :: added_c, added_n ! kg m-2
+    integer :: i, sp_idx
+
+    if (.not. inputs%init_lu(self%lu_index)%vegetated) return
+
+    mindensity = max(0.0, inputs%params_siml%min_cohort_density) ! < 0: cleanup disabled
+
+    ! 1) Species that still have a cohort above the density threshold in this tile
+    has_cohort_above_mindensity = .false.
+    it => self%cohorts()
+    do while (associated(it))
+      if (it%cohort%density > mindensity) has_cohort_above_mindensity(it%cohort%species) = .true.
+      it => it%next()
+    end do
+
+    ! 2a) List species to seed again: rows of init_cohort selected as in initialize_vegn_tile()
+    recovers = .false.
+    do i = 1, size(inputs%init_cohort)
+      if (.not. self%is_recovery_template(i)) cycle  ! cycle stops current iter and jumps to next i
+      sp_idx = inputs%init_cohort(i)%init_cohort_species
+      if (.not. has_cohort_above_mindensity(sp_idx)) recovers(sp_idx) = &
+        inputs%params_species(sp_idx)%can_establish(bioclim%tk_cold, bioclim%gdd5)
+    end do
+    if (.not. any(recovers)) return
+
+    ! 2b) Remove their remaining cohorts (all at or below the threshold); they go to the soil like other dead trees
+    it => self%cohorts()
+    do while (associated(it))
+      if (recovers(it%cohort%species)) then
+        it => self%thin_cohort(it)
+      else
+        it => it%next()
+      endif
+    end do
+
+    ! 2c) Seed them again
+    added_c = 0.0
+    added_n = 0.0
+    do i = 1, size(inputs%init_cohort)
+      if (.not. self%is_recovery_template(i)) cycle  ! cycle stops current iter and jumps to next i
+      if (.not. recovers(inputs%init_cohort(i)%init_cohort_species)) cycle  ! cycle stops current iter and jumps to next i
+
+      cc => self%seed_init_cohort(i)
+      call cc%init_bl_max_br_max()
+      added_c = added_c + cc%density * (cc%plabl%c12 + cc%psapw%c12 + cc%pwood%c12 + &
+                                        cc%pleaf%c12 + cc%proot%c12 + cc%pseed%c12)
+      added_n = added_n + cc%density * (cc%plabl%n14 + cc%psapw%n14 + cc%pwood%n14 + &
+                                        cc%pleaf%n14 + cc%proot%n14 + cc%pseed%n14)
+    end do
+
+    ! C and N balance
+    self%psoil_sl%c12 = self%psoil_sl%c12 - min(max(0.0, 0.99 * self%psoil_sl%c12), added_c)
+    self%psoil_sl%n14 = self%psoil_sl%n14 - min(max(0.0, 0.99 * self%psoil_sl%n14), added_n)
+
+  end subroutine recover_species
+
+  pure logical function is_recovery_template( self, i )
+    !////////////////////////////////////////////////////////////////////////
+    ! Whether row i of init_cohort is seeded again by recover_species() in
+    ! this tile: i.e. it belongs to the land use (lu_index) of the tile (as in
+    ! initialize_vegn_tile()) and has no restart state.
+    !------------------------------------------------------------------------
+    class(vegn_tile_type), intent(in) :: self
+    integer, intent(in) :: i
+
+    is_recovery_template = ( inputs%init_cohort(i)%lu_index <= 0 .or. self%lu_index == inputs%init_cohort(i)%lu_index) &
+            .and. inputs%init_cohort(i)%restart_status < 0
+
+  end function is_recovery_template
 
   subroutine export_restart_state(self, output_init_cohort, output_init_soil)
     !////////////////////////////////////////////////////////////////////////

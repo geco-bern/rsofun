@@ -446,6 +446,7 @@ biomee_allowed_input_names <- list(
     "code_method_photosynth", "code_method_mortality",
     "do_daily_diagnostics", 
     "starvation_nsc_fraction", "min_cohort_density_tree_ha", 
+    "species_recovery_years",
     "method_photosynth", "method_mortality"
   ),
   params_tile = c(
@@ -566,6 +567,15 @@ build_params_siml <- function(params_siml, forcing_years, makecheck){
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || (value < 0 && value != -1)) {
       stop(sprintf("'params_siml$%s' must be nonnegative or -1 to disable it.", name))
     }
+  }
+  # Default value for species_recovery_years (-1: no species recovery), and check of its value
+  if ("species_recovery_years" %nin% names(params_siml)) {
+    params_siml$species_recovery_years <- -1
+  }
+  value <- params_siml$species_recovery_years
+  if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || (value < 1 && value != -1) ||
+      value != round(value)) {
+    stop("'params_siml$species_recovery_years' must be a whole number of years >= 1, or -1 to disable it.")
   }
 
   # Types of photosynthesis model
@@ -987,7 +997,8 @@ prepare_params_siml <- function(params_siml){
     "code_method_mortality",
     "do_daily_diagnostics",
     "starvation_nsc_fraction",
-    "min_cohort_density_tree_ha"
+    "min_cohort_density_tree_ha",
+    "species_recovery_years"
   )
 
   return(params_siml)

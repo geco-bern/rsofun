@@ -1,6 +1,15 @@
 # rsofun (development version)
 
 ## BiomeEP: New features
+* Optional species recovery, by the new `params_siml` column `species_recovery_years` (default `-1`: off, 
+  as before), as `do_RecoverSP` and `FreqY0` of BiomeESS (`vegn_species_recovery()`, Weng 2018): every 
+  `species_recovery_years` simulation years, at the end of the year, the cohorts of `init_cohort` (rows 
+  without restart state) whose species has no cohort left in the tile and can establish in the climate of 
+  the gridcell (bioclimatic limits) are seeded again as at a cold start. A species whose cohorts all have a 
+  density at or below `min_cohort_density_tree_ha` counts as died out, and these cohorts are removed first 
+  (the low-density cleanup keeps them while no other cohort exceeds it). Their C and N are taken from the slow
+  soil pool, at most 99% of it; the rest enters from outside the tile. Without it, a species that died out 
+  (e.g. in a drought year) never came back, as seedlings come only from the seeds of the tile.
 * Optional water limitation of BiomeE with P-model photosynthesis, by the new `params_species` columns
   `soilm_thetastar` and `soilm_betao` (default `NA`: no water limitation and no transpiration, as before):
   - `soilm_thetastar` is in mm of plant-available water, as in the P-model without BiomeE, capped at the
