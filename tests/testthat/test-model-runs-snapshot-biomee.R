@@ -200,6 +200,13 @@ test_that("Snapshot tests run_biomee_f_bysite()", {
   expect_true(all(!is.na(tibble(mod_BiomeE_PLULUC$secondary$output_annual_tile))))
   expect_true(all(!is.na(tibble(mod_BiomeE_PLULUC$primary$output_annual_cohorts))))
   expect_true(all(!is.na(tibble(mod_BiomeE_PLULUC$secondary$output_annual_cohorts))))
+  # trees of each LU before the LU transitions [transient year, D-BEN DBH class]; not for a single LU
+  pre_LULUC <- mod_BiomeE_PLULUC$primary$output_luc_pretransition
+  expect_equal(dim(pre_LULUC$wood), c(dim(df_drivers_BiomeE_PLULUC$luc_forcing[[1]])[3], 20))
+  expect_equal(dim(pre_LULUC$stems), dim(pre_LULUC$wood))
+  expect_true(all(pre_LULUC$wood >= 0) && all(pre_LULUC$stems >= 0) && sum(pre_LULUC$wood) > 0)
+  expect_equal(pre_LULUC, mod_BiomeE_PLULUC_2ndTry$primary$output_luc_pretransition)
+  expect_null(mod_BiomeE_Pmodel$data$output_luc_pretransition)
 
   expect_true(all(!is.na(tibble(mod_BiomeE_gsLeun$data$output_daily_tile))))
   expect_true(all(!is.na(tibble(mod_BiomeE_gsLeun$data$output_annual_tile))))

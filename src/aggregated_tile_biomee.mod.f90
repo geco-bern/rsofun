@@ -76,7 +76,7 @@ contains
     deallocate(self%tiles)
   end subroutine shut_down
 
-  function update_lu_fractions(self, luc_forcing) result(export)
+  function update_lu_fractions(self, luc_forcing, pretransition) result(export)
     !////////////////////////////////////////////////////////////////
     ! Update the LU fractions 'lu_fractions' by applying the LU transitions
     ! defined in the square matrix 'luc_forcing'.
@@ -86,6 +86,7 @@ contains
     ! Arguments
     class(aggregated_tile), intent(inout) :: self
     real, intent(in), dimension(:, :) :: luc_forcing ! n_lu * n_lu matrix
+    real(kind=c_double), intent(out) :: pretransition(:, :) ! trees of each LU before the transitions [nvars_luc_pretransition, n_lu]
     type(orgpool) :: export
 
 
@@ -109,6 +110,8 @@ contains
     old_lu_fractions = lu_fractions
     received = 0
     lost = 0
+
+    call record_pretransition_trees(self, pretransition)
 
     ! For each transition
     ! i is the source tile
@@ -195,6 +198,39 @@ contains
     end do
 
   end function update_lu_fractions
+
+  subroutine record_pretransition_trees(self, pretransition)
+    !////////////////////////////////////////////////////////////////
+    ! Wood C (kg C m-2 of the LU) and stems (ha-1 of the LU) of the trees (lifeform /= 0) of each LU
+    ! in the 20 DBH classes of D-BEN, immediately before the LU transitions of the year, i.e. after
+    ! last year's mortality, reproduction and cohort merging (and for all cohorts, also those beyond
+    ! the cohort output). Times a transition fraction, they give the trees removed by the transition.
+    !----------------------------------------------------------------
+    class(aggregated_tile), intent(in) :: self
+    real(kind=c_double), intent(out) :: pretransition(:, :) ! [nvars_luc_pretransition, n_lu]
+
+    ! lower bounds (cm) of the D-BEN DBH classes 2-20 (class 1: below 1 cm; class 20: 225 cm and more)
+    real, parameter :: dbh_bounds(n_luc_sizeclasses - 1) = &
+        [1., 5., 10., 15., 20., 30., 40., 50., 60., 70., 80., 90., 100., 115., 130., 150., 175., 200., 225.]
+    type(cohort_stack_item), pointer :: it
+    type(cohort_type), pointer :: cc
+    integer :: i, bin
+
+    pretransition = 0.0
+    do i = 1, self%n_lu()
+      if (.not. self%tiles(i)%non_empty()) cycle
+      it => self%tiles(i)%vegn%cohorts()
+      do while (associated(it))
+        cc => it%cohort
+        if (inputs%params_species(cc%species)%lifeform /= 0) then
+          bin = 1 + count(100.0 * cc%dbh() >= dbh_bounds)
+          pretransition(bin, i) = pretransition(bin, i) + cc%density * (cc%psapw%c12 + cc%pwood%c12)
+          pretransition(n_luc_sizeclasses + bin, i) = pretransition(n_luc_sizeclasses + bin, i) + 1.0e4 * cc%density
+        end if
+        it => it%next()
+      end do
+    end do
+  end subroutine record_pretransition_trees
 
   subroutine populate_outarrays(self, output_annual_aggregated, output_annual_tiles)
     use, intrinsic :: iso_fortran_env, dp=>real64

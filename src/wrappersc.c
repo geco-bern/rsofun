@@ -168,6 +168,7 @@ extern SEXP pmodel_onestep_f_C(
 #define BIOMEE_NVARS_INIT_SOIL      14
 #define BIOMEE_NVARS_FORCING        8
 #define BIOMEE_NVARS_INIT_LU        5
+#define BIOMEE_NVARS_LUC_PRETRANS   40  // tree wood C and stems in the 20 D-BEN DBH classes (nvars_luc_pretransition)
 
 // Fortran reads a fixed number of columns of each input (the parameters above): stop with an error instead of
 // letting it read past the end of an input with too few columns (results would depend on the memory there)
@@ -199,7 +200,8 @@ void F77_NAME(biomee_f)(
     double *output_annual_cohorts,
     double *output_annual_aggregated,
     double *output_restart_cohorts,
-    double *output_restart_soil
+    double *output_restart_soil,
+    double *output_luc_pretransition
   );
 
 // C wrapper function for biomee
@@ -251,7 +253,7 @@ extern SEXP biomee_f_C(
 
 
     // Output list
-    SEXP out_list = PROTECT( allocVector(VECSXP, 6) );
+    SEXP out_list = PROTECT( allocVector(VECSXP, 7) );
 
     /******* Output sub-lists *******/
     SEXP output_daily_tile             = PROTECT( alloc3DArray(REALSXP, nt_daily,  38, n_lu) );
@@ -268,6 +270,7 @@ extern SEXP biomee_f_C(
     SEXP output_annual_aggregated  = PROTECT( allocMatrix(REALSXP, nt_annual, 71) );
     SEXP output_restart_cohorts    = PROTECT( alloc3DArray(REALSXP, BIOMEE_NCOHORTMAX, BIOMEE_NVARS_INIT_COHORTS, n_lu) );
     SEXP output_restart_soil       = PROTECT( allocMatrix(REALSXP, BIOMEE_NVARS_INIT_SOIL, n_lu) );
+    SEXP output_luc_pretransition  = PROTECT( alloc3DArray(REALSXP, n_lu_tr_years, BIOMEE_NVARS_LUC_PRETRANS, n_lu) );
     /****************/
 
     // Fortran subroutine call
@@ -294,7 +297,8 @@ extern SEXP biomee_f_C(
         REAL(output_annual_cohort_tile),
         REAL(output_annual_aggregated),
         REAL(output_restart_cohorts),
-        REAL(output_restart_soil)
+        REAL(output_restart_soil),
+        REAL(output_luc_pretransition)
         );
 
     SET_VECTOR_ELT(out_list, 0, output_daily_tile);
@@ -303,8 +307,9 @@ extern SEXP biomee_f_C(
     SET_VECTOR_ELT(out_list, 3, output_annual_aggregated);
     SET_VECTOR_ELT(out_list, 4, output_restart_cohorts);
     SET_VECTOR_ELT(out_list, 5, output_restart_soil);
+    SET_VECTOR_ELT(out_list, 6, output_luc_pretransition);
 
-    UNPROTECT(8);
+    UNPROTECT(9);
 
     return out_list;
 }

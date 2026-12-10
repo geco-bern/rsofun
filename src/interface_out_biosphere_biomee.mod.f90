@@ -185,4 +185,11 @@ module md_interface_out_biomee
   integer, public, parameter :: AGGREGATED_TILE_ANNUAL_PROD_LOSS_2_C = nvars_annual_tile + 9
   integer, public, parameter :: AGGREGATED_TILE_ANNUAL_PROD_LOSS_2_N = nvars_annual_tile + 10
 
+  !=============== Trees of each LU immediately before the LU transitions (output_luc_pretransition)
+  ! columns: wood C (sapwood + heartwood, kg C m-2 of the LU) of the trees in the 20 DBH classes of D-BEN,
+  ! then their stems (ha-1 of the LU)
+
+  integer, public, parameter :: n_luc_sizeclasses = 20
+  integer, public, parameter :: nvars_luc_pretransition = 2 * n_luc_sizeclasses
+
 end module md_interface_out_biomee

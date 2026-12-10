@@ -35,7 +35,8 @@ contains
     output_annual_cohorts,        &
     output_annual_aggregated,     &
     output_restart_cohorts,       &
-    output_restart_soil           &
+    output_restart_soil,          &
+    output_luc_pretransition      &
   ) bind(C, name = "biomee_f_")
      
     !////////////////////////////////////////////////////////////////
@@ -45,6 +46,7 @@ contains
     !----------------------------------------------------------------
     use md_forcing_biomee
     use md_interface_in_biomee
+    use md_interface_out_biomee, only: nvars_luc_pretransition
     use md_biosphere_biomee
     use md_aggregated_tile_biomee
     use md_params_core
@@ -88,6 +90,10 @@ contains
     real(kind=c_double), dimension(NCohortMax, nvars_init_cohorts, n_lu), intent(out) :: output_restart_cohorts
     real(kind=c_double), dimension(nvars_init_soil, n_lu), intent(out) :: output_restart_soil
 
+    ! Trees of each LU immediately before the LU transitions of each year (see record_pretransition_trees())
+    real(kind=c_double), dimension(n_lu_tr_years, nvars_luc_pretransition, n_lu), &
+            intent(out) :: output_luc_pretransition
+
     ! Local state
     type(aggregated_tile) :: aggregat
 
@@ -108,6 +114,7 @@ contains
     output_annual_aggregated = nan
     output_restart_cohorts = nan
     output_restart_soil = nan
+    output_luc_pretransition = 0.0_c_double
 
     ! Allocate climate array
     allocate(climate(inputs%ntstepsyear))
@@ -163,7 +170,8 @@ contains
       ! Update LU state using LUC forcing if we are in transient simulation step
       !----------------------------------------------------------------
       if ((.not.steering_state%spinup) .and. (steering_state%forcingyear_idx <= n_lu_tr_years)) then
-        export = aggregat%update_lu_fractions(real(luc_forcing(:,:,steering_state%forcingyear_idx)))
+        export = aggregat%update_lu_fractions(real(luc_forcing(:,:,steering_state%forcingyear_idx)), &
+                                              output_luc_pretransition(steering_state%forcingyear_idx,:,:))
         ! 'export' is kg C / m2 of grid cell (i.e landscape)
       else
         export = orgpool()

@@ -1,6 +1,11 @@
 # rsofun (development version)
 
 ## BiomeEP: New features
+* Runs with several LUs (`init_lu`, `luc_forcing`) also return, for each LU, the trees immediately before the
+  LU transitions of each transient year (`output_luc_pretransition`): their wood C (sapwood + heartwood, 
+  kg C m-2 of the LU) and stems (ha-1 of the LU) in the 20 DBH classes of D-BEN, as matrices [year, class]. 
+  Times the fraction of a transition (`luc_forcing`), they give the trees it removes, e.g. to report the 
+  mortality from harvest and land clearing by size class. All other outputs are unchanged.
 * Optional species recovery, by the new `params_siml` column `species_recovery_years` (default `-1`: off, 
   as before), as `do_RecoverSP` and `FreqY0` of BiomeESS (`vegn_species_recovery()`, Weng 2018): every 
   `species_recovery_years` simulation years, at the end of the year, the cohorts of `init_cohort` (rows 

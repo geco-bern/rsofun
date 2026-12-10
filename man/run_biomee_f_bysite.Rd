@@ -53,7 +53,7 @@ If multiple land units (LU) are simulated, an additional column 'aggregated' con
 well as product pools.
 Model output for each land unit (LU) is provided as a list. 
 Each list has elements: \code{output_daily_tile}, \code{output_annual_tile}, \code{output_annual_cohorts},
-\code{restart_init_cohort}, and \code{restart_init_soil}.
+\code{restart_init_cohort}, and \code{restart_init_soil} (and with several LUs \code{output_luc_pretransition}).
 Model output for the aggregated land units (LU) is provided as a list containing \code{output_daily_cell}.
 \describe{
   \item{\code{output_daily_tile}}{A data.frame with daily outputs at tile level.
@@ -213,6 +213,11 @@ Model output for the aggregated land units (LU) is provided as a list containing
     GDD, leaf age, and the stored \code{bl_max}/\code{br_max} targets.}
   \item{\code{restart_init_soil}}{A one-row data.frame that can be passed back as \code{init_soil} for a restart run.
     It contains the soil pools together with the tile-level phenology restart state currently used during initialization.}
+  \item{\code{output_luc_pretransition}}{Only with several land units: the trees of the LU immediately before the LU
+    transitions of each transient year, as a list of two matrices [year, DBH class] for the 20 DBH classes of D-BEN
+    (lower bounds 0, 1, 5, 10, 15, 20, 30, ..., 100, 115, 130, 150, 175, 200, 225 cm): \code{wood}, the wood C
+    (sapwood + heartwood, kg C m\eqn{^{-2}} of the LU), and \code{stems}, the number of trees (ha\eqn{^{-1}} of the LU).
+    Times the fraction of a transition in \code{luc_forcing}, they give the trees removed by it.}
 }
 If there are multiple land units (LU) there will also be a column named `aggregated` containing a data.frame in the column
 `output_annual_cell` with annual outputs aggregating all tiles present in the simulation cell. Note that quantities per m2 refer to
