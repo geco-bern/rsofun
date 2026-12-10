@@ -64,6 +64,12 @@
   Set either threshold to `-1` to disable its process. Existing drivers retain the previous default
   thresholds.
 ## BiomeEP: (Potentially) Breaking changes
+* Leaves of deciduous species (`phenotype` 0) that have stayed on longer than 
+  the leaf life span (`c_LLS * LMA`, as for evergreens) now turn over as those 
+  of evergreens, until new leaves bring their mean age below it again.
+  Before, deciduous leaves never turned over while on, so tropical deciduous 
+  trees, which the temperature-driven phenology never turns off, kept their 
+  leaves for free. Growing seasons shorter than the leaf life span are unchanged.
 * `run_biomee_f_bysite()` now reports unknown parameter column names in
   `params_siml`, `params_tile`, `params_species`, `init_cohort`, and `init_soil`
   instead of silently ignoring them. Missing required columns in `site_info`

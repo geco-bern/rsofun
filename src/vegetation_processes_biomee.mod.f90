@@ -299,7 +299,11 @@ contains
         call cc%psapw%add_carbon(dBSW, cc%plabl%d13)
         call cc%pseed%add_carbon(dSeed, cc%plabl%d13)
         call cc%plabl%add_c12(- dBR - dBL - dSeed - dBSW)
-        cc%leaf_age = (1.0 - dBL/cc%pleaf%c12) * cc%leaf_age !NEW
+        if (cc%pleaf%c12 > 0.0) then
+          cc%leaf_age = (1.0 - dBL/cc%pleaf%c12) * cc%leaf_age ! mass-weighted mean age of the leaves
+        else
+          cc%leaf_age = 0.0                                     ! no leaves (instead of 0/0 = NaN)
+        endif
         cc%resg = 0.5 * (dBR + dBL + dSeed + dBSW) !  daily growth respiration
 
         ! update nitrogen pools, Nitrogen allocation
@@ -969,6 +973,11 @@ contains
       !    root turnover
       if (cc%status==LEAF_OFF) then
         alpha_L = sp%alpha_L ! 60.0 ! yr-1, for decuduous leaf fall
+      elseif (sp%phenotype == 0 .and. cc%leaf_age > sp%leafLS) then
+        ! Deciduous leaves that have stayed on longer than the leaf life span (leafLS = c_LLS * LMA) turn over as
+        ! those of evergreens: e.g. tropical deciduous trees, which the temperature-driven phenology never turns off.
+        ! In growing seasons shorter than leafLS nothing changes (cc%leaf_age is reset by the new leaves).
+        alpha_L = 1.0 / sp%leafLS
       else
         alpha_L = sp%alpha_L
       endif

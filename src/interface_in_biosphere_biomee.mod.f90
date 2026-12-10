@@ -686,7 +686,7 @@ contains
     enddo
 
     ! Leaf turnover rate
-    self%alpha_L = 1.0/self%leafLS * self%phenotype ! unneeded for deciduous (phenotype=0)
+    self%alpha_L = 1.0/self%leafLS * self%phenotype ! deciduous (phenotype=0): only leaves older than leafLS (vegn_tissue_turnover)
 
   end subroutine init_derived_species_data
 
