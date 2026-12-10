@@ -149,9 +149,9 @@ contains
           call gs_leuning(rad_top, rad_net, TairK, cana_q, cc%lai(), &
             p_surf, water_supply, cc%species, sp%pt, &
             cana_co2, sp%extinct, fs+fw, &
-            psyn, resp, w_scale2, transp )
+            psyn, resp, w_scale2, transp ) ! computes: psyn,resp in (molC/s per m2 leaf) and transp in (molH20/s per m2 leaf)
 
-          ! store the calculated photosynthesis, photorespiration, and transpiration for future use in growth
+          ! store the calculated photosynthesis, photorespiration, and transpiration for future use in growth (scale to tree level)
           cc%fast_fluxes%trsp = transp * h2o_molmass * 1e-3 * cc%leafarea() * inputs%step_seconds      ! Transpiration (kgH2O/(tree step), Weng, 2017-10-16
           cc%resl = -resp * c_molmass * 1e-3 * cc%leafarea() * inputs%step_seconds ! kgC tree-1 step-1
           cc%fast_fluxes%gpp = (psyn - resp) * c_molmass * 1e-3 * cc%leafarea() * inputs%step_seconds ! kgC step-1 tree-1
@@ -229,7 +229,7 @@ contains
 
         if (cc%status == LEAF_ON) then  
           ! photosynthetically active radiation level at this layer
-          par = f_light(cc%layer) * vegn%dampended_forcing%par * kfFEC * 1.0e-6
+          par = f_light(cc%layer) * vegn%dampended_forcing%par * kfFEC * 1.0e-6 ! (mol light s-1 per m2 crown)
 
           !----------------------------------------------------------------
           ! P-model call for C3 plants to get a list of variables that are 
@@ -249,6 +249,7 @@ contains
                                 method_optci   = "prentice14", &
                                 method_jmaxlim = "wang17" &
                                 )
+                                ! out_pmodel%lue in (g CO2 m-2 s-1 / (mol light m-2 s-1))
 
           ! store the calculated photosynthesis, photorespiration, (transpiration (i.e. cc%fast_fluxes%trsp) stays at the initialized 0,
           ! except with water limitation, see below) for future use in growth
@@ -287,9 +288,10 @@ contains
                                             min(sp%soilm_thetastar, whc_soil), sp%soilm_betao )
             cc%fast_fluxes%gpp = cc%fast_fluxes%gpp * soilmstress
 
-            trsp_demand = 1.6 * cc%fast_fluxes%gpp / (c_molmass * 1.0e-3) * max(forcing%vpd, 0.0) &
+            ! quantities per tree and cumulated over seconds in time step (kgH2O step-1 tree-1 )
+            trsp_demand = 1.6 * cc%fast_fluxes%gpp * max(forcing%vpd, 0.0) &
                     / (out_pmodel%ca * (1.0 - min(out_pmodel%chi, chi_max_trsp))) &
-                    * h2o_molmass * 1.0e-3                                     ! kg H2O tree-1 step-1
+                    * (h2o_molmass / c_molmass)                                     ! kg H2O tree-1 step-1
 
             cc%fast_fluxes%trsp = min(trsp_demand, cc%W_supply())
             ! TODO: is this needed? Isn't this accounting twice for soilmstress? if (trsp_demand > cc%fast_fluxes%trsp) then

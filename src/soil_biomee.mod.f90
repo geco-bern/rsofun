@@ -56,7 +56,7 @@ contains
       integer :: i
       type(cohort_stack_item), pointer :: it
 
-      freewater(:) = vegn%freewater_layers()
+      freewater(:) = vegn%freewater_layers() ! kg H2O m-2 ground
       thetaS(:)    = vegn%thetaS_layers()
 
     !! Water supply from each layer
@@ -70,12 +70,14 @@ contains
             associate ( sp => cc%sp() )
             if (limit_by_roots) then
               cc%WupL(i) = cc%rootareaL(i)*sp%Kw_root*dpsiSR(i) * (inputs%step_seconds*h2o_molmass*1e-3) ! kg H2O tree-1 step-1
+              totWsup(i) = totWsup(i) + cc%WupL(i) * cc%density ! water uptake per layer by all cohorts (kg H2O step-1 m-2 ground)
             else if (cc%status == LEAF_ON .and. sp%with_water_limitation()) then
-              cc%WupL(i) = cc%rootareaL(i) ! m2 tree-1: only a weight (no root conductance limit)
+              cc%WupL(i) = cc%rootareaL(i) ! m2root tree-1: only a weight (no root conductance limit)
+              totWsup(i) = totWsup(i) + cc%WupL(i) * cc%density ! water uptake per layer by all cohorts (m2 root m-2 ground)
             else
               cc%WupL(i) = 0.0
+              ! totWsup(i) = totWsup(i) + cc%WupL(i) * cc%density ! unneeded zero addition
             end if
-            totWsup(i) = totWsup(i) + cc%WupL(i) * cc%density ! water uptake per layer by all cohorts
             end associate
             it => it%next()
          end do
@@ -83,15 +85,15 @@ contains
          fWup(i) = 0.0
          if (totWsup(i) > 0.0) then
            if (limit_by_roots) then
-             fWup(i) = min(frac_uptake_max * freewater(i) / totWsup(i), 1.0) ! ratio of available soil water
+             fWup(i) = min(frac_uptake_max * freewater(i) / totWsup(i), 1.0) ! ratio of available soil water (kg H2O * step)
            else
-             fWup(i) = frac_uptake_max * freewater(i) / totWsup(i) ! ratio of available soil water
+             fWup(i) = frac_uptake_max * freewater(i) / totWsup(i) ! ratio of available soil water (kg H2O m-2 root)
            end if
          end if
          it => vegn%cohorts()
          do while (associated(it))
             cc => it%cohort
-            cc%WupL(i) = fWup(i) * cc%WupL(i) ! kg tree-1 step-1
+            cc%WupL(i) = fWup(i) * cc%WupL(i) ! kg H2O tree-1 step-1
             it => it%next()
          end do ! cohort for each layer
       enddo    ! all layers
@@ -125,7 +127,7 @@ contains
       real    :: rsoil  ! s m-1
       real    :: raero
       real    :: wsupply
-      real    :: WaterBudgetL(MAX_LEVELS)
+      real    :: WaterBudgetL(MAX_LEVELS) ! kg H2O m-2 ground per step
       integer :: i
       type(cohort_stack_item), pointer :: it
 
