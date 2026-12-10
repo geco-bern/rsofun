@@ -5,6 +5,7 @@ module md_interface_in_biomee
   !----------------------------------------------------------------
   use md_params_core
   use, intrinsic :: iso_c_binding, only: c_double
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
 
   implicit none
 
@@ -193,6 +194,7 @@ module md_interface_in_biomee
       procedure init_pft_data
       procedure init_derived_species_data
       procedure populate_spec_data
+      procedure with_water_limitation
 
   end type params_species_biomee
 
@@ -505,6 +507,17 @@ contains
     self%tc_home = real( site_info(4) )
   end subroutine populate_site_info
   
+  pure logical function with_water_limitation(self)
+    !////////////////////////////////////////////////////////////////
+    ! Whether the species has the water limitation of the P-model, i.e. both soilm_thetastar and soilm_betao given
+    ! (not NaN, the default)
+    !----------------------------------------------------------------
+    class(params_species_biomee), intent(in) :: self
+
+    with_water_limitation = .not. (ieee_is_nan(self%soilm_thetastar) .or. ieee_is_nan(self%soilm_betao))
+
+  end function with_water_limitation
+
   subroutine populate_spec_data(self, params_species)
     class(params_species_biomee), intent(inout) :: self
     real(kind=c_double), dimension(nvars_params_species), intent(in) :: params_species

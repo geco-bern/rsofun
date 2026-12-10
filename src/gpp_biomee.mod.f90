@@ -8,7 +8,6 @@ module md_gpp_biomee
   use md_vegetation_tile_biomee
   use md_interface_in_biomee, only: inputs, MAX_LEVELS
   use md_soil_biomee, only: water_supply_layer
-  use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
   use md_sofunutils, only: calc_esat
 
   implicit none
@@ -67,9 +66,10 @@ contains
     type(outtype_pmodel) :: out_pmodel      ! list of P-model output variables
 
     ! local variables used for the water limitation of the P-model
+    real, parameter :: chi_max_trsp = 0.95     ! max. ci/ca in the transpiration (avoids dividing by ca - ci = 0)
     real :: thetaS(MAX_LEVELS)                 ! plant-available water relative to its capacity (0: WILTPT, 1: FLDCAP), per layer
     real :: soilmstress                        ! GPP reduction factor (unitless)
-    integer :: lev
+    real :: trsp_demand                        ! transpiration at the (water stressed) GPP, kg H2O tree-1 step-1
 
     allocate(fapar_tree(vegn%n_cohorts())) ! no need to deallocate
     fapar_layer(:) = 0.0
@@ -111,8 +111,8 @@ contains
       !===========================================================
       ! Original BiomeE-Allocation
       !-----------------------------------------------------------
-      ! Water supply for photosynthesis, Layers
-      call water_supply_layer(vegn)
+      ! Water supply for photosynthesis, Layers (limited by root conductance)
+      call water_supply_layer(vegn, limit_by_roots = .true.)
 
       ! Photosynthesis
       accuCAI = 0.0
@@ -195,14 +195,14 @@ contains
       end if
 
       !----------------------------------------------------------------
-      ! Prepare water limitation:
-      ! Transform volumetric water content `wcl` to (non-species-specific) plant-available 
-      ! relative soil water content `thetaS` per layer
+      ! Prepare water limitation (species with soilm_thetastar and soilm_betao, see below):
+      ! - water supply of each cohort from each soil layer (cc%WupL), with the routine of the gs_leuning option but
+      !   without its root conductance limit (see water_supply_layer(); only cohorts with leaves and water
+      !   limitation get a supply)
+      ! - (non-species-specific) plant-available water relative to its capacity per layer, `thetaS`, for the stress
       !----------------------------------------------------------------
-      do lev = 1, MAX_LEVELS
-        thetaS(lev) = max(0.0, min(1.0, (vegn%wcl(lev) - inputs%params_tile%WILTPT) &
-                / (inputs%params_tile%FLDCAP - inputs%params_tile%WILTPT)))
-      end do
+      call water_supply_layer(vegn, limit_by_roots = .false.)
+      thetaS(:) = min(1.0, vegn%thetaS_layers())
 
       !----------------------------------------------------------------
       ! Photosynthesis for each cohort
@@ -247,15 +247,16 @@ contains
                                 method_jmaxlim = "wang17" &
                                 )
 
-          ! store the calculated photosynthesis, photorespiration, (transpiration (i.e. cc%fast_fluxes%trsp) is kept at initialized 0) for future use in growth
+          ! store the calculated photosynthesis, photorespiration, (transpiration (i.e. cc%fast_fluxes%trsp) stays at the initialized 0,
+          ! except with water limitation, see below) for future use in growth
           ! quantities per tree and cumulated over seconds in time step (kgC step-1 tree-1 )
           cc%fast_fluxes%gpp = par * fapar_tree(i) * out_pmodel%lue * cc%crownarea() * inputs%step_seconds * 1.0e-3
           cc%resl = fapar_tree(i) * out_pmodel%vcmax25 * sp%rd_to_vcmax * calc_ftemp_inst_rd( forcing%TairC ) &
             * cc%crownarea() * inputs%step_seconds * c_molmass * 1.0e-3
 
           !----------------------------------------------------------------
-          ! Water limitation (is nan (default) water limitation is inactivated)
-          ! GPP is multiplied by the soil moisture stress function of the P-model, calc_soilmstress() (Stocker et al.,
+          ! Water limitation (when soilmthetastar and are nan (default) water limitation is inactivated, and there is no transpiration)
+          ! 1) GPP is multiplied by the soil moisture stress function of the P-model, calc_soilmstress() (Stocker et al.,
           ! 2020, GMD 13, 1545-1581; the same function the P-model without BiomeE applies to its bucket),
           ! of the plant-available water of the root zone relative to its capacity:
           ! - the soil layers are weighted by the root fractions of the species (i.e. 'root_frac', from 'root_zeta'); [in the
@@ -267,10 +268,28 @@ contains
           !                            and relative 'soilm_thetastar' (-)
           ! - as in the P-model without BiomeE, the stress reduces GPP only (via the light use efficiency), not the
           !   acclimated Vcmax25 and therefore not the leaf respiration (resl)
+          ! 2) Transpiration demand follows from the stomatal conductance of the P-model at this GPP (Fick's law for CO2 and
+          !    for water vapour through the same stomata, 1.6 = ratio of their diffusivities in air):
+          !    E = 1.6 gs D = 1.6 D A / (ca - ci) = 1.6 A D / (ca (1 - chi)), with the acclimated chi of the P-model and the VPD of the time step (both in Pa). 
+          !    The stress of 1) thus reduces A and E at the same chi = ci/ca.
+          !    NOTE: with daily time steps, D is the daily mean VPD, lower than during photosynthesis in daytime, so E is likely underestimated.
+          ! 3) The supply is that of water_supply_layer() (above): at most 0.25 of the plant-available water of each layer per time step, shared by fine root area. 
+          !    The water is removed from the soil layers in SoilWaterDynamicsLayer() (by cc%WupL), as for the gs_leuning option.
+          ! ***TODO: is this needed? Isn't this accounting twice for soilmstress? ***: Where it is lower than the demand of 2), transpiration is the supply and GPP is reduced in proportion (at constant chi = ci/ca). 
           !----------------------------------------------------------------
-          if (.not. (ieee_is_nan(sp%soilm_thetastar) .or. ieee_is_nan(sp%soilm_betao))) then
+          if (sp%with_water_limitation()) then
+            ! TODO: NOTE: thetaS is not species-specific!
             soilmstress = calc_soilmstress( sum(sp%root_frac(:) * thetaS(:)), sp%soilm_thetastar, sp%soilm_betao )
             cc%fast_fluxes%gpp = cc%fast_fluxes%gpp * soilmstress
+
+            trsp_demand = 1.6 * cc%fast_fluxes%gpp / (c_molmass * 1.0e-3) * max(forcing%vpd, 0.0) &
+                    / (out_pmodel%ca * (1.0 - min(out_pmodel%chi, chi_max_trsp))) &
+                    * h2o_molmass * 1.0e-3                                     ! kg H2O tree-1 step-1
+
+            cc%fast_fluxes%trsp = min(trsp_demand, cc%W_supply())
+            ! TODO: is this needed? Isn't this accounting twice for soilmstress? if (trsp_demand > cc%fast_fluxes%trsp) then
+            ! TODO: is this needed? Isn't this accounting twice for soilmstress?   cc%fast_fluxes%gpp = cc%fast_fluxes%gpp * cc%fast_fluxes%trsp / trsp_demand
+            ! TODO: is this needed? Isn't this accounting twice for soilmstress? end if
           end if
 
           ! Calculate isotopic 13C signature of recent assimilates, given atmospheric 13C signature and discrimination (bigdelta)

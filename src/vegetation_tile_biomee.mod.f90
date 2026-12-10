@@ -166,6 +166,8 @@ module md_vegetation_tile_biomee
     ! On the opposite, more structure and constrains in the code give the compiler more opportunities for optimizations and
     ! so far, the use of functions has actually sped up the execution time quite a lot.
     procedure thetaS_Layer2
+    procedure thetaS_layers
+    procedure freewater_layers
     procedure soilwater
     procedure pplant
     procedure psoil
@@ -232,7 +234,8 @@ contains
   pure real function thetaS_Layer2(self)
     !////////////////////////////////////////////////////////////////
     ! Moisture index of soil layer 2 (0.05-0.5 m), as in BiomeE (Weng et al.):
-    ! (ws - wiltpt)/(fldcap - wiltpt), not bounded to [0, 1]
+    ! (ws - wiltpt)/(fldcap - wiltpt), (NOTE: not bounded to [0, 1])
+    ! [Legacy function for SOMdecomposition and soil temperature.]
     !---------------------------------------------------------------
     class(vegn_tile_type), intent(in) :: self
 
@@ -241,6 +244,30 @@ contains
 
   end function thetaS_Layer2
 
+  pure function thetaS_layers(self) result(res)
+    !////////////////////////////////////////////////////////////////
+    ! Moisture index of each soil layer: plant-available water relative to its capacity,
+    ! (ws - wiltpt)/(fldcap - wiltpt), bounded below by 0 (soil evaporation can dry layer 1 below WILTPT), not above
+    ! Used for the water supply (water_supply_layer()) and the water limitation of the P-model (gpp())
+    !---------------------------------------------------------------
+    class(vegn_tile_type), intent(in) :: self
+    real, dimension(MAX_LEVELS) :: res
+
+    res(:) = max(0.0, (self%wcl(:) - inputs%params_tile%WILTPT) &
+            / (inputs%params_tile%FLDCAP - inputs%params_tile%WILTPT))
+
+  end function thetaS_layers
+
+  pure function freewater_layers(self) result(res)
+    !////////////////////////////////////////////////////////////////
+    ! Plant-available water (above WILTPT) of each soil layer, in kg H2O m-2 (mm)
+    !---------------------------------------------------------------
+    class(vegn_tile_type), intent(in) :: self
+    real, dimension(MAX_LEVELS) :: res
+
+    res(:) = max(0.0, (self%wcl(:) - inputs%params_tile%WILTPT) * thksl(:) * 1000.0)
+
+  end function freewater_layers
 
   pure function pplant(self) result(res)
     !////////////////////////////////////////////////////////////////
