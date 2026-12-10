@@ -185,8 +185,8 @@ module md_interface_in_biomee
 
     !===== Water limitation of the P-model (no effect in gs_leuning option). NaN: no water limitation and no
     !      transpiration (as before). Stress function calc_soilmstress() of the P-model (Stocker et al., 2020) of the
-    !      plant-available water in the root zone, relative to its capacity (0: WILTPT, 1: FLDCAP)
-    real    :: soilm_thetastar ! relative plant-available water below which GPP is reduced (unitless)
+    !      plant-available water in the root zone in mm.
+    real    :: soilm_thetastar ! plant-available water below which GPP is reduced (mm)
     real    :: soilm_betao     ! GPP reduction factor at zero plant-available water (unitless)
 
     contains
