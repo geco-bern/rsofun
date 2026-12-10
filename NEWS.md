@@ -95,6 +95,10 @@
 
 ## BiomeEP: Non-Breaking changes
 * Bugfixes: 
+  * Bugfix: `init_soil$restart_tk_pheno` was not passed to Fortran (13 instead of 14 values), which read the 
+    memory after the end of `init_soil` instead: the initial temperature for phenology (`tk_pheno`) of a cold 
+    start was whatever value was there (unless NaN), and that of a restart was lost. Results (from year 1 on) 
+    could depend on the previous use of memory by R, e.g. differ between sequential runs and `parallel::mclapply()`.
   * Bugfix: NaN in all pools when the P-model has no solution (NaN `chi` and `vcmax25`, e.g. at a damped 
     temperature of -43 deg C, under leaves of deciduous species that stay on in winter): GPP, leaf respiration, and transpiration of the cohort are now 0 in that time step.
   * Bugfix: NaN pools of a grass cohort without C or N left (e.g. starved in the understory) when its density 

@@ -1259,7 +1259,8 @@ prepare_init_soil <- function(init_soil){
     "init_wcl1", 
     "init_wcl2", 
     "init_wcl3",
-    "init_N0_ecosystem"
+    "init_N0_ecosystem",
+    "restart_tk_pheno"
   )
 }
 
