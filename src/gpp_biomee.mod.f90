@@ -35,6 +35,7 @@ contains
     use md_photosynth, only: calc_kphio_temp, calc_soilmstress
     use md_params_core, only: kTkelvin, kfFEC, c_molmass
     use md_sofunutils, only: dampen_variability
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
 
     type(climate_type), intent(in):: forcing
     type(vegn_tile_type), intent(inout) :: vegn
@@ -63,6 +64,7 @@ contains
 
     ! local variables used for P-model part
     real :: kphio_temp
+    logical :: pmodel_ok ! whether the P-model has a solution (see below)
     type(outtype_pmodel) :: out_pmodel      ! list of P-model output variables
 
     ! local variables used for the water limitation of the P-model
@@ -254,9 +256,18 @@ contains
           ! store the calculated photosynthesis, photorespiration, (transpiration (i.e. cc%fast_fluxes%trsp) stays at the initialized 0,
           ! except with water limitation, see below) for future use in growth
           ! quantities per tree and cumulated over seconds in time step (kgC step-1 tree-1 )
-          cc%fast_fluxes%gpp = par * fapar_tree(i) * out_pmodel%lue * cc%crownarea() * inputs%step_seconds * 1.0e-3
-          cc%resl = fapar_tree(i) * out_pmodel%vcmax25 * sp%rd_to_vcmax * calc_ftemp_inst_rd( forcing%TairC ) &
-            * cc%crownarea() * inputs%step_seconds * c_molmass * 1.0e-3
+          ! The P-model has no solution at very low temperatures (NaN chi and vcmax25, e.g. at a damped temperature of
+          ! -43 deg C, under the leaves of deciduous species that stay on in winter): then no photosynthesis (kphio_temp
+          ! is 0 there anyway), leaf respiration, transpiration, or 13C discrimination in this time step (instead of NaN)
+          pmodel_ok = .not. (ieee_is_nan(out_pmodel%chi) .or. ieee_is_nan(out_pmodel%vcmax25))
+          if (pmodel_ok) then
+            cc%fast_fluxes%gpp = par * fapar_tree(i) * out_pmodel%lue * cc%crownarea() * inputs%step_seconds * 1.0e-3
+            cc%resl = fapar_tree(i) * out_pmodel%vcmax25 * sp%rd_to_vcmax * calc_ftemp_inst_rd( forcing%TairC ) &
+              * cc%crownarea() * inputs%step_seconds * c_molmass * 1.0e-3
+          else
+            cc%fast_fluxes%gpp = 0.0
+            cc%resl = 0.0
+          endif
 
           !----------------------------------------------------------------
           ! Water limitation (when soilmthetastar and are nan (default) water limitation is inactivated, and there is no transpiration)
@@ -282,7 +293,7 @@ contains
           !    The water is removed from the soil layers in SoilWaterDynamicsLayer() (by cc%WupL), as for the gs_leuning option.
           ! ***TODO: is this needed? Isn't this accounting twice for soilmstress? ***: Where it is lower than the demand of 2), transpiration is the supply and GPP is reduced in proportion (at constant chi = ci/ca). 
           !----------------------------------------------------------------
-          if (sp%with_water_limitation()) then
+          if (pmodel_ok .and. sp%with_water_limitation()) then
             ! TODO: NOTE: thetaS is not species-specific!
             soilmstress = calc_soilmstress( whc_soil * sum(sp%root_frac(:) * thetaS(:)), &
                                             min(sp%soilm_thetastar, whc_soil), sp%soilm_betao )
@@ -301,10 +312,12 @@ contains
 
           ! Calculate isotopic 13C signature of recent assimilates, given atmospheric 13C signature and discrimination (bigdelta)
           ! Discrimination is calculated as a function of ci:ca (chi) in gpp().
-          cc%fast_fluxes%bigdelta = calc_bigdelta( out_pmodel%chi, out_pmodel%ca, out_pmodel%gammastar )
-          cc%fast_fluxes%d13c_gpp = &
-            ( forcing%d13c_atm - cc%fast_fluxes%bigdelta ) / &
-            ( cc%fast_fluxes%bigdelta / 1000.0 + 1.0 ) !(e.g. eq 2; Brüggemann, 10.5194/bg-8-3457-2011)
+          if (pmodel_ok) then
+            cc%fast_fluxes%bigdelta = calc_bigdelta( out_pmodel%chi, out_pmodel%ca, out_pmodel%gammastar )
+            cc%fast_fluxes%d13c_gpp = &
+              ( forcing%d13c_atm - cc%fast_fluxes%bigdelta ) / &
+              ( cc%fast_fluxes%bigdelta / 1000.0 + 1.0 ) !(e.g. eq 2; Brüggemann, 10.5194/bg-8-3457-2011)
+          endif
 
         endif
         end associate

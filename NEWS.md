@@ -86,6 +86,10 @@
 
 ## BiomeEP: Non-Breaking changes
 * Bugfixes: 
+  * Bugfix: NaN in all pools when the P-model has no solution (NaN `chi` and `vcmax25`, e.g. at a damped 
+    temperature of -43 deg C, under leaves of deciduous species that stay on in winter): GPP, leaf respiration, and transpiration of the cohort are now 0 in that time step.
+  * Bugfix: NaN pools of a grass cohort without C or N left (e.g. starved in the understory) when its density 
+    was reset to 0 at the start of the growing season (division by the density): its labile pool is now 0.
   * Bugfix: `phenotype` is now correctly taking into account, decoupling it from `LMA` (#329)
   * Bugfix: annual, cohort-level output had mixed up column names for variables:
     `NSN`,`seedC`,`leafC`,`rootC`,`sapwoodC`,`heartwoodC`

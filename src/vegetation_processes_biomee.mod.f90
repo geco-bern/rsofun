@@ -455,8 +455,14 @@ contains
         cc%pleaf = orgpool()
         cc%pwood = orgpool()
         cc%pseed = orgpool()
-        cc%plabl = orgpool(ccNSC, ccNSC_d13, ccNSN) / cc%density - &
-          (cc%pleaf + cc%psapw + cc%pwood + cc%proot + cc%pseed)
+        if (cc%density /= 0.0) then
+          cc%plabl = orgpool(ccNSC, ccNSC_d13, ccNSN) / cc%density - &
+            (cc%pleaf + cc%psapw + cc%pwood + cc%proot + cc%pseed)
+        else
+          ! No C or N left (e.g. starved in the understory): density 0, and no NaN pools (division by 0), which reached
+          ! the tile where the cohort was not removed on the same day (NOTE: a negative density is still possible)
+          cc%plabl = orgpool()
+        endif
 
         ! beni: added NPP accounting (for output)
         cc%NPPleaf = cc%NPPleaf + cc%pleaf%c12
