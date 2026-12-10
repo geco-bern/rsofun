@@ -1096,7 +1096,7 @@ contains
     CNslow = vegn%psoil_sl%c12 / vegn%psoil_sl%n14
 
     ! C decomposition
-    A = A_function(tsoil, vegn%thetaS())
+    A = A_function(tsoil, vegn%thetaS_Layer2())
     extra_turnover = 1.0 / (1.0 + lu_props%extra_turnover_rate)
     micr_C_loss = vegn%pmicr%c12    * (1.0 - exp(-A * phoMicrobial * inputs%dt_fast_yr))
     fast_L_loss = vegn%psoil_fs%c12 * (1.0 - exp(-A * inputs%params_tile%K1 * extra_turnover * inputs%dt_fast_yr))

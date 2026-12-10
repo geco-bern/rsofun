@@ -165,7 +165,7 @@ module md_vegetation_tile_biomee
     ! as the compiler may or may not optimize the compiled code in such a way that function calls are avoided.
     ! On the opposite, more structure and constrains in the code give the compiler more opportunities for optimizations and
     ! so far, the use of functions has actually sped up the execution time quite a lot.
-    procedure thetaS
+    procedure thetaS_Layer2
     procedure soilwater
     procedure pplant
     procedure psoil
@@ -229,17 +229,18 @@ contains
 
   end function soilwater
 
-  pure real function thetaS(self)
+  pure real function thetaS_Layer2(self)
     !////////////////////////////////////////////////////////////////
-    ! Moisture index
-    ! (ws - wiltpt)/(fldcap - wiltpt)
+    ! Moisture index of soil layer 2 (0.05-0.5 m), as in BiomeE (Weng et al.):
+    ! (ws - wiltpt)/(fldcap - wiltpt), not bounded to [0, 1]
     !---------------------------------------------------------------
     class(vegn_tile_type), intent(in) :: self
 
-    thetaS  = (self%wcl(2) - inputs%params_tile%WILTPT) &
+    thetaS_Layer2 = (self%wcl(2) - inputs%params_tile%WILTPT) &
             / (inputs%params_tile%FLDCAP - inputs%params_tile%WILTPT)
 
-  end function thetaS
+  end function thetaS_Layer2
+
 
   pure function pplant(self) result(res)
     !////////////////////////////////////////////////////////////////

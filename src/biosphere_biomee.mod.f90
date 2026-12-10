@@ -61,7 +61,7 @@ contains
       ! Compute daily air and soil temperature
       vegn%tk_daily = daily_temp(doy)
       vegn%tc_soil  = air_to_soil_temp_biomee( &
-              vegn%thetaS(), &
+              vegn%thetaS_Layer2(), &
               daily_temp - kTkelvin, &
               doy, &
               vegn%dtemp_pvy, &
