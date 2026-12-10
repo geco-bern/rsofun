@@ -27,7 +27,7 @@ module md_interface_in_biomee
   integer, public, parameter :: nvars_params_tile    = 20
   integer, public, parameter :: nvars_init_soil      = 14
   integer, public, parameter :: nvars_init_cohorts   = 24
-  integer, public, parameter :: nvars_params_species = 67
+  integer, public, parameter :: nvars_params_species = 71
   integer, public, parameter :: nvars_init_lu        = 5
 
   type init_lu_biomee
@@ -189,12 +189,21 @@ module md_interface_in_biomee
     real    :: soilm_thetastar ! plant-available water below which GPP is reduced (mm)
     real    :: soilm_betao     ! GPP reduction factor at zero plant-available water (unitless)
 
+    !===== Bioclimatic limits (LPJ, Sitch et al., 2003, Table 3), compared with the running means of the gridcell
+    !      climate (bioclim in md_forcing_biomee). NaN: no limit.
+    real    :: tkmin_surv      ! K, minimum mean temperature of the coldest month for survival
+    real    :: tkmin_est       ! K, minimum mean temperature of the coldest month for establishment
+    real    :: tkmax_est       ! K, maximum mean temperature of the coldest month for establishment
+    real    :: gdd5min_est     ! K d, minimum growing degree days above 5 deg C for establishment
+
     contains
 
       procedure init_pft_data
       procedure init_derived_species_data
       procedure populate_spec_data
       procedure with_water_limitation
+      procedure can_survive
+      procedure can_establish
 
   end type params_species_biomee
 
@@ -596,6 +605,12 @@ contains
     self%soilm_thetastar = real( params_species(66))
     self%soilm_betao     = real( params_species(67))
 
+    ! Bioclimatic limits (NaN: no limit)
+    self%tkmin_surv      = real( params_species(68))
+    self%tkmin_est       = real( params_species(69))
+    self%tkmax_est       = real( params_species(70))
+    self%gdd5min_est     = real( params_species(71))
+
     ! Following parameters are not yet populated and will be initialized with init_pft_data():
     !===== Population level variables
     ! real    :: LAImax, underLAImax                ! max. LAI - Overridden
@@ -674,5 +689,38 @@ contains
     self%alpha_L = 1.0/self%leafLS * self%phenotype ! unneeded for deciduous (phenotype=0)
 
   end subroutine init_derived_species_data
+
+  pure function can_survive(self, tk_cold) result(survives)
+    !////////////////////////////////////////////////////////////////
+    ! Bioclimatic limit of survival (LPJ, Sitch et al., 2003): whether
+    ! the species survives where the mean temperature of the coldest
+    ! month (running mean) is tk_cold (K)
+    !---------------------------------------------------------------
+    class(params_species_biomee), intent(in) :: self
+    real, intent(in) :: tk_cold
+    logical :: survives
+
+    survives = ieee_is_nan(self%tkmin_surv) .or. tk_cold >= self%tkmin_surv
+
+  end function can_survive
+
+  pure function can_establish(self, tk_cold, gdd5) result(establishes)
+    !////////////////////////////////////////////////////////////////
+    ! Bioclimatic limits of establishment (LPJ, Sitch et al., 2003):
+    ! whether new individuals of the species establish (and survive)
+    ! where the mean temperature of the coldest month is tk_cold (K)
+    ! and the growing degree days above 5 deg C are gdd5 (K d), both
+    ! running means
+    !---------------------------------------------------------------
+    class(params_species_biomee), intent(in) :: self
+    real, intent(in) :: tk_cold, gdd5
+    logical :: establishes
+
+    establishes = self%can_survive(tk_cold) .and. &
+            (ieee_is_nan(self%tkmin_est)   .or. tk_cold >= self%tkmin_est) .and. &
+            (ieee_is_nan(self%tkmax_est)   .or. tk_cold <= self%tkmax_est) .and. &
+            (ieee_is_nan(self%gdd5min_est) .or. gdd5    >= self%gdd5min_est)
+
+  end function can_establish
 
 end module md_interface_in_biomee

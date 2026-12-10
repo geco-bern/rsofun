@@ -13,7 +13,7 @@ module md_vegetation_processes_biomee
   ! public subroutines
   public :: vegn_CNW_budget, vegn_phenology, vegn_growth_EW
   public :: vegn_reproduction, vegn_nat_mortality, vegn_annual_starvation
-  public :: kill_old_grass
+  public :: kill_old_grass, vegn_bioclim_mortality
 
 contains
 
@@ -710,6 +710,30 @@ contains
 
   end subroutine vegn_annual_starvation
 
+  subroutine vegn_bioclim_mortality( vegn )
+    !////////////////////////////////////////////////////////////////
+    ! Bioclimatic limit of survival (LPJ, Sitch et al., 2003): kill all
+    ! individuals of the species that cannot survive the mean
+    ! temperature of the coldest month of the gridcell (running mean).
+    ! Their biomass goes to the soil like that of the other dead trees.
+    !---------------------------------------------------------------
+    use md_forcing_biomee, only: bioclim
+    type(vegn_tile_type), intent(inout) :: vegn
+
+    ! local variables
+    type(cohort_stack_item), pointer :: it
+
+    it => vegn%cohorts()
+    do while (associated(it))
+      if (.not. inputs%params_species(it%cohort%species)%can_survive(bioclim%tk_cold)) then
+        it => vegn%thin_cohort(it)
+      else
+        it => it%next()
+      endif
+    end do
+
+  end subroutine vegn_bioclim_mortality
+
   subroutine vegn_reproduction( vegn )
     !////////////////////////////////////////////////////////////////
     ! Reproduction of each canopy cohort, yearly time step
@@ -717,6 +741,7 @@ contains
     ! tree density, DBH, woddy and fine biomass
     ! Code from BiomeE-Allocation
     !---------------------------------------------------------------
+    use md_forcing_biomee, only: bioclim
     type(vegn_tile_type), intent(inout) :: vegn
 
     ! local variables
@@ -766,6 +791,13 @@ contains
 
     ! We build new cohorts for seedlings
     do k = 1, nPFTs
+
+      ! Bioclimatic limits of establishment (LPJ, Sitch et al., 2003): no seedlings of species that cannot establish
+      ! in the climate of the gridcell (running means); their seeds go to the soil
+      if (.not. inputs%params_species(reproPFTs(k))%can_establish(bioclim%tk_cold, bioclim%gdd5)) then
+        call vegn%plant2soil(orgpool(), seed(k))
+        cycle
+      endif
 
       new => vegn%create_cohort() ! NOTE: this increases number of cohorts and could lead to more cohorts than `NCohortMax`
       cc => new%cohort

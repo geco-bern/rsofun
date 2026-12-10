@@ -4,13 +4,16 @@ module md_forcing_biomee
   ! what's obtained from R through SR biomee_f and what's needed by BiomeE.
   !----------------------------------------------------------------
   use, intrinsic :: iso_fortran_env, dp=>real64
-  use md_params_core, only: ndayyear, kTkelvin, kfFEC
+  use md_params_core, only: ndayyear, nmonth, ndaymonth, kTkelvin, kfFEC
   implicit none
 
   private
-  public climate_type
+  public climate_type, bioclim_type, bioclim
 
   public getclimate
+
+  ! Number of years of the running means of the bioclimatic variables
+  integer, public, parameter :: nyears_bioclim = 20
 
   ! Number of parameters
   integer, public, parameter :: nvars_forcing = 8
@@ -28,6 +31,20 @@ module md_forcing_biomee
     real    :: RH            ! relative humidity (fraction < 1, computed from vpd and Tair)
     real    :: d13c_atm      ! atmospheric delta-13C isotopic signature, permil
   end type climate_type
+
+  type :: bioclim_type
+    ! Bioclimatic variables of the gridcell for the bioclimatic limits of the species (LPJ, Sitch et al., 2003):
+    ! running means over the last nyears_bioclim years (the plain mean while fewer years have been added)
+    real    :: tk_cold = 0.0   ! mean temperature of the coldest month, K
+    real    :: gdd5    = 0.0   ! growing degree days above 5 deg C, K d
+    integer :: nyears  = 0     ! number of years in the running means (at most nyears_bioclim)
+  contains
+    procedure :: reset    => bioclim_reset
+    procedure :: add_year => bioclim_add_year
+  end type bioclim_type
+
+  ! Bioclimatic variables of the simulated gridcell (common to all its tiles), updated once a year by biomee_f
+  type(bioclim_type), save :: bioclim
 
 contains
 
@@ -77,6 +94,52 @@ contains
     out_climate%d13c_atm = real(forcing(idx_start:idx_end, 8))
 
   end function getclimate
+
+  subroutine bioclim_reset(self)
+    !////////////////////////////////////////////////////////////////
+    ! Empties the running means of the bioclimatic variables
+    !----------------------------------------------------------------
+    class(bioclim_type), intent(inout) :: self
+
+    self%tk_cold = 0.0
+    self%gdd5    = 0.0
+    self%nyears  = 0
+
+  end subroutine bioclim_reset
+
+  subroutine bioclim_add_year(self, climate, steps_per_day)
+    !////////////////////////////////////////////////////////////////
+    ! Adds the climate of one year to the running means of the
+    ! bioclimatic variables
+    !----------------------------------------------------------------
+    class(bioclim_type), intent(inout) :: self
+    type(climate_type), dimension(:), intent(in) :: climate ! one year (ndayyear * steps_per_day)
+    integer, intent(in) :: steps_per_day
+
+    ! local variables
+    real, dimension(ndayyear) :: tk_day  ! daily mean temperature (K)
+    real    :: tk_cold                   ! mean temperature of the coldest month of this year (K)
+    real    :: gdd5                      ! growing degree days above 5 deg C of this year (K d)
+    integer :: day, month, day0
+
+    do day = 1, ndayyear
+      tk_day(day) = sum(climate((day - 1) * steps_per_day + 1 : day * steps_per_day)%TairK) / steps_per_day
+    end do
+
+    tk_cold = huge(tk_cold)
+    day0 = 0
+    do month = 1, nmonth
+      tk_cold = min(tk_cold, sum(tk_day(day0 + 1 : day0 + ndaymonth(month))) / ndaymonth(month))
+      day0 = day0 + ndaymonth(month)
+    end do
+
+    gdd5 = sum(max(tk_day - (kTkelvin + 5.0), 0.0))
+
+    self%nyears  = min(self%nyears + 1, nyears_bioclim)
+    self%tk_cold = self%tk_cold + (tk_cold - self%tk_cold) / self%nyears
+    self%gdd5    = self%gdd5    + (gdd5    - self%gdd5   ) / self%nyears
+
+  end subroutine bioclim_add_year
 
   function calc_rh_vpd( vpd, tc ) result( rh )
     !////////////////////////////////////////////////////////////////////////

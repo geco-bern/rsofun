@@ -326,6 +326,11 @@
 #'          (e.g. 0.6 * 240 mm). Capped at the plant-available capacity (FLDCAP - WILTPT) * 2000 mm, so that the reduction starts at a 
 #'          smaller fraction of the capacity in soils with a larger capacity.}
 #'       \item{soilm_betao}{GPP reduction factor at zero plant-available water (unitless, 0-1); 0: no GPP at WILTPT.}
+#'     }}\item{The following columns pertaining to the \bold{bioclimatic limits} (LPJ, Sitch et al., 2003, Table 3), compared with 20-year running means of the climate of the gridcell, which start with the mean of the first 20 simulation years (optional, default NA: no limit):}{\describe{
+#'       \item{tkmin_surv}{Minimum mean temperature of the coldest month for survival, in K. Every year, before natural mortality, all cohorts of species below it die.}
+#'       \item{tkmin_est}{Minimum mean temperature of the coldest month for establishment, in K.}
+#'       \item{tkmax_est}{Maximum mean temperature of the coldest month for establishment, in K.}
+#'       \item{gdd5min_est}{Minimum growing degree days above 5 deg C for establishment, in K d. Species outside the limits of establishment (or of survival) are not seeded at a cold start (cohorts of init_cohort without restart state), and their seeds go to the soil instead of becoming seedlings.}
 #'     }}
 #'   }}
 #'   \item{init_cohort}{A data.frame of initial cohort specifications, including

@@ -10,6 +10,7 @@ module md_vegetation_tile_biomee
   use md_common_fluxes
   use md_cohort
   use md_cohort_linked_list
+  use md_forcing_biomee, only: bioclim
   use, intrinsic :: iso_c_binding, only: c_double
   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
 
@@ -1101,6 +1102,13 @@ contains
         ! If this cohorts init does not belong to the land use type of this vegetation tile, we move on to the next item.
         ! If the cohort's registered lu_index is negative, it belongs to all LU types (except urban)
         if (inputs%init_cohort(i)%lu_index > 0 .and. self%lu_index /= inputs%init_cohort(i)%lu_index) cycle
+
+        ! Bioclimatic limits: new cohorts (no restart state) are only seeded if their species can establish in the
+        ! climate of the gridcell
+        if (inputs%init_cohort(i)%restart_status < 0) then
+          if (.not. inputs%params_species(inputs%init_cohort(i)%init_cohort_species)%can_establish( &
+                  bioclim%tk_cold, bioclim%gdd5)) cycle
+        end if
 
         new => self%create_cohort()
         cc => new%cohort

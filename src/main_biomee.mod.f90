@@ -118,6 +118,16 @@ contains
 
     call inputs%populate(params_species, init_cohort, init_soil, params_tile, params_siml, site_info, init_lu)
 
+    ! Bioclimatic variables of the gridcell (for the bioclimatic limits of the species, also of the initial
+    ! cohorts): start with the mean climate of the first nyears_bioclim simulation years (the recycled years of
+    ! a spin-up). They are then updated every year.
+    call bioclim%reset()
+    do yr = 1, min(nyears_bioclim, inputs%params_siml%steering_input%runyears)
+      steering_state = get_steering( yr, inputs%params_siml%steering_input )
+      climate = getclimate(nt, inputs%ntstepsyear, forcing, steering_state%climateyear_idx)
+      call bioclim%add_year(climate, inputs%steps_per_day)
+    end do
+
     ! Initialize tile
     call aggregat%initialize(inputs%init_lu(:)%fraction)
 
@@ -145,6 +155,9 @@ contains
          forcing, &
          steering_state%climateyear_idx &
       )
+
+      ! Running means of the bioclimatic variables of the gridcell
+      call bioclim%add_year(climate, inputs%steps_per_day)
 
       !----------------------------------------------------------------
       ! Update LU state using LUC forcing if we are in transient simulation step

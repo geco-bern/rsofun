@@ -469,6 +469,7 @@ biomee_allowed_input_names <- list(
     "beta", "rd_to_vcmax", "kc_jmax", "kphio_par_a", "kphio_par_b",
     "extinct", "kappa", "A_mort", "B_mort", "f_LFR_max",
     "soilm_thetastar", "soilm_betao",
+    "tkmin_surv", "tkmin_est", "tkmax_est", "gdd5min_est",
     "species"
   ),
   init_cohort = c(
@@ -731,6 +732,14 @@ build_params_species <- function(params_species, params_tile_arg = NULL){
   with_water_limitation <- !is.na(params_species$soilm_thetastar) & !is.na(params_species$soilm_betao)
   if (any(with_water_limitation & is.na(params_species$root_zeta))) {
     stop("'params_species': species with water limitation (soilm_thetastar, soilm_betao) need root_zeta.")
+  }
+  # Bioclimatic limits (LPJ, Sitch et al., 2003): NA means no limit
+  for (nm in c("tkmin_surv", "tkmin_est", "tkmax_est", "gdd5min_est")) {
+    if (nm %nin% names(params_species)) {
+      params_species[[nm]] <- NA_real_
+    } else {
+      params_species[[nm]] <- as.numeric(params_species[[nm]])
+    }
   }
   return(params_species)
 }
@@ -1216,7 +1225,11 @@ prepare_params_species <- function(params_species){
     "B_mort",
     "f_LFR_max",
     "soilm_thetastar", # NA: no water limitation
-    "soilm_betao"      # NA: no water limitation
+    "soilm_betao",     # NA: no water limitation
+    "tkmin_surv",  # NA: no limit
+    "tkmin_est",   # NA: no limit
+    "tkmax_est",   # NA: no limit
+    "gdd5min_est"  # NA: no limit
   )
   return(params_species)
 }

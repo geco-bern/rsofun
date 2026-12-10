@@ -111,6 +111,9 @@ contains
       call vegn_annual_starvation( vegn, inputs%params_siml%starvation_nsc_fraction )
     endif
     
+    ! Bioclimatic limit of survival: kill the species that cannot survive the climate of the gridcell
+    call vegn_bioclim_mortality( vegn )
+
     ! Natural mortality (reducing number of individuals 'density')
     ! (~Eq. 2 in Weng et al., 2015 BG)
     call vegn_nat_mortality( vegn )
