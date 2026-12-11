@@ -211,9 +211,11 @@ contains
       ! call biomass_allocation( cc )
       associate (sp => cc%sp())
 
-      if (cc%status == LEAF_OFF .and. cc%C_growth > 0.0) then
-        call cc%plabl%add_carbon(cc%C_growth, cc%plabl%d13) ! if no leaves put C_growth back into plabl
-        cc%resg = 0.0  !  daily growth respiration
+      if (cc%status == LEAF_OFF) then
+        ! no growth, hence no growth respiration, without leaves (C_growth is reset at the end of every day, so the
+        ! former condition C_growth > 0 was never met: resg of the last day of the growing season was respired
+        ! every day of the dormancy)
+        cc%resg = 0.0
       elseif (cc%status == LEAF_ON) then
 
         !update leaf age 

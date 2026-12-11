@@ -82,6 +82,11 @@
   Set either threshold to `-1` to disable its process. Existing drivers retain the previous default
   thresholds.
 ## BiomeEP: (Potentially) Breaking changes
+* Bugfix: deciduous species (`phenotype` 0) no longer respire, every day of their dormancy, the growth respiration
+  of the last day of the growing season. The growth respiration (`resg`) was to be reset when the leaves are off, 
+  but only if `C_growth > 0`, which is reset at the end of every day and so was always 0 then. 
+  The respiration in dormancy is now the maintenance respiration only (temperature-dependent). 
+  Evergreen species are unchanged.
 * Leaves of deciduous species (`phenotype` 0) that have stayed on longer than 
   the leaf life span (`c_LLS * LMA`, as for evergreens) now turn over as those 
   of evergreens, until new leaves bring their mean age below it again.
