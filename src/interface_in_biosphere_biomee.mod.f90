@@ -26,8 +26,8 @@ module md_interface_in_biomee
   integer, public, parameter :: nvars_site_info      = 4
   integer, public, parameter :: nvars_params_tile    = 21
   integer, public, parameter :: nvars_init_soil      = 14
-  integer, public, parameter :: nvars_init_cohorts   = 24
-  integer, public, parameter :: nvars_params_species = 71
+  integer, public, parameter :: nvars_init_cohorts   = 25
+  integer, public, parameter :: nvars_params_species = 72
   integer, public, parameter :: nvars_init_lu        = 5
 
   type init_lu_biomee
@@ -158,6 +158,9 @@ module md_interface_in_biomee
     real    :: gdd_crit                           ! K, critical value of GDD5 for turning ON leaf phenology
     real    :: betaON                ! unused     ! Critical soil moisture for PhenoON
     real    :: betaOFF               ! unused     ! Critical soil moisture for PhenoOFF
+    real    :: days_dormant_min                   ! days, minimum dormancy after leaf-off for deciduous species before 
+                                                  ! leaf-on is again possible and before the GDD for leaf-on (gdd_crit) start to count
+                                                  ! if 0 (legacy behavior): no minimum and the GDD count from leaf-off
 
     !===== Vital rates
     real    :: maturalage                         ! the age that can reproduce
@@ -236,6 +239,7 @@ module md_interface_in_biomee
     real    :: restart_topyear
     real    :: restart_bl_max
     real    :: restart_br_max
+    real    :: restart_ndm
 
   contains
     
@@ -453,6 +457,7 @@ contains
     self%restart_topyear       = real(init_cohort(22))
     self%restart_bl_max        = real(init_cohort(23))
     self%restart_br_max        = real(init_cohort(24))
+    self%restart_ndm           = real(init_cohort(25))
   end subroutine populate_init_cohort
   
   subroutine populate_init_soil(self, init_soil)
@@ -616,6 +621,9 @@ contains
     self%tkmin_est       = real( params_species(69))
     self%tkmax_est       = real( params_species(70))
     self%gdd5min_est     = real( params_species(71))
+
+    ! Minimum dormancy of deciduous species (0: none)
+    self%days_dormant_min = real( params_species(72))
 
     ! Following parameters are not yet populated and will be initialized with init_pft_data():
     !===== Population level variables

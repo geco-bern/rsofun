@@ -160,11 +160,11 @@ extern SEXP pmodel_onestep_f_C(
 // nvars_init_cohorts, nvars_params_siml, ... (src/interface_in_biosphere_biomee.mod.f90)
 #define BIOMEE_NCOHORTMAX           300
 #define BIOMEE_NVARS_ANNUAL_COHORTS 42
-#define BIOMEE_NVARS_INIT_COHORTS   24
+#define BIOMEE_NVARS_INIT_COHORTS   25
 #define BIOMEE_NVARS_PARAMS_SIML    14
 #define BIOMEE_NVARS_SITE_INFO      4
 #define BIOMEE_NVARS_PARAMS_TILE    21
-#define BIOMEE_NVARS_PARAMS_SPECIES 71
+#define BIOMEE_NVARS_PARAMS_SPECIES 72
 #define BIOMEE_NVARS_INIT_SOIL      14
 #define BIOMEE_NVARS_FORCING        8
 #define BIOMEE_NVARS_INIT_LU        5

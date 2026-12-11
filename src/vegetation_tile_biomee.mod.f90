@@ -1134,6 +1134,11 @@ contains
           has_restart_state = .true.
         end if
 
+        if (.not. ieee_is_nan(inputs%init_cohort(i)%restart_ndm)) then
+          cc%ndm = int(inputs%init_cohort(i)%restart_ndm)
+          has_restart_state = .true.
+        end if
+
         if (.not. ieee_is_nan(inputs%init_cohort(i)%restart_leaf_age)) then
           cc%leaf_age = inputs%init_cohort(i)%restart_leaf_age
           has_restart_state = .true.
@@ -1358,6 +1363,7 @@ contains
       output_init_cohort(i, 22) = cc%topyear
       output_init_cohort(i, 23) = cc%bl_max
       output_init_cohort(i, 24) = cc%br_max
+      output_init_cohort(i, 25) = cc%ndm
 
       it => it%next()
     end do

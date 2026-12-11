@@ -408,10 +408,15 @@ contains
     do while (associated(it))
       cc => it%cohort
 
-      ! update GDD for each cohort
-      cc%gdd = cc%gdd + max(0.0, vegn%tk_daily - 278.15) ! GDD5 (i.e 5 degrees) # NOTE: this actually uses a hardcoded 5C threshold
-
       associate (sp => cc%sp() )
+
+      ! count days since leaf-off (dormant days)
+      if (cc%status == LEAF_OFF) cc%ndm = cc%ndm + 1
+
+      ! update GDD for each cohort; while dormant only after the minimum dormancy (days_dormant_min, as in BiomeESS;
+      ! with 0 always, since ndm >= 1 on every dormant day)
+      if (cc%status == LEAF_ON .or. cc%ndm > sp%days_dormant_min) &
+        cc%gdd = cc%gdd + max(0.0, vegn%tk_daily - 278.15) ! GDD5 (i.e 5 degrees) # NOTE: this actually uses a hardcoded 5C threshold
 
       ! for evergreen
       if (sp%phenotype == 1 .and. cc%status == LEAF_OFF) cc%status=LEAF_ON
@@ -420,7 +425,8 @@ contains
       TURN_ON_life = (sp%phenotype == 0 .and. &
         cc%status    == LEAF_OFF       .and. &
         cc%gdd        > sp%gdd_crit    .and. &
-        vegn%tk_pheno > sp%tk_crit_on) .and. &
+        vegn%tk_pheno > sp%tk_crit_on  .and. &
+        cc%ndm        > sp%days_dormant_min) .and. &
         (sp%lifeform /= 0 .OR.(sp%lifeform == 0 .and. cc%layer == 1))
 
       cc_firstday = .false.
@@ -497,6 +503,7 @@ contains
       if (TURN_OFF_life) then
         cc%status = LEAF_OFF  ! Turn off a growing season
         cc%gdd   = 0.0        ! Start to counting a new cycle of GDD
+        cc%ndm   = 0          ! and of the dormant days
       endif
 
       ! leaf fall

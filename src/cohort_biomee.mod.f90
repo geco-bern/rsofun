@@ -40,6 +40,7 @@ module md_cohort
 
     !===== Biological prognostic variables (i.e. state variables)
     real    :: gdd        = 0.0          ! growing degree-day (phenology)
+    integer :: ndm        = 0            ! days since leaf-off (dormant days; phenology of deciduous species)
     integer :: status     = LEAF_OFF     ! growth status of plant
     real :: leaf_age      = 0.0          ! leaf age (years)
 

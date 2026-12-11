@@ -484,6 +484,7 @@ biomee_allowed_input_names <- list(
     "extinct", "kappa", "A_mort", "B_mort", "f_LFR_max",
     "soilm_thetastar", "soilm_betao",
     "tkmin_surv", "tkmin_est", "tkmax_est", "gdd5min_est",
+    "days_dormant_min",
     "species"
   ),
   init_cohort = c(
@@ -493,7 +494,7 @@ biomee_allowed_input_names <- list(
     "init_cohort_bl_n14", "init_cohort_br_n14", "init_cohort_bsw_n14", "init_cohort_bHW_n14", 
     "init_cohort_seedC_n14", "init_cohort_nsc_n14",
     "lu_index", "restart_status", "restart_layer", "restart_firstlayer", "restart_gdd",
-    "restart_leaf_age", "restart_topyear", "restart_bl_max", "restart_br_max", "init_n_cohorts"
+    "restart_leaf_age", "restart_topyear", "restart_bl_max", "restart_br_max", "restart_ndm", "init_n_cohorts"
   ),
   init_soil = c(
     "init_fast_soil_C", "init_slow_soil_C", "init_Nmineral", "N_input", "init_fast_soil_N",
@@ -767,6 +768,16 @@ build_params_species <- function(params_species, params_tile_arg = NULL){
       params_species[[nm]] <- as.numeric(params_species[[nm]])
     }
   }
+  # Minimum dormancy of deciduous species (days; Days_thld of BiomeESS): 0 means none (also NA, e.g. for evergreens)
+  if ("days_dormant_min" %nin% names(params_species)) {
+    params_species$days_dormant_min <- 0
+  } else {
+    params_species$days_dormant_min <- as.numeric(params_species$days_dormant_min)
+    params_species$days_dormant_min[is.na(params_species$days_dormant_min)] <- 0
+  }
+  if (any(params_species$days_dormant_min < 0)) {
+    stop("'params_species': days_dormant_min must be >= 0 (0: no minimum dormancy).")
+  }
   return(params_species)
 }
 
@@ -866,6 +877,9 @@ build_init_cohort <- function(init_cohort, params_species){
   }
   if ("restart_br_max" %nin% names(init_cohort)) {
     init_cohort$restart_br_max <- NA_real_
+  }
+  if ("restart_ndm" %nin% names(init_cohort)) {
+    init_cohort$restart_ndm <- NA_real_
   }
   if ("init_cohort_bl_n14" %nin% names(init_cohort)) { # TODO: rename to clearer: init_cohort_pleaf_n14
     init_cohort$init_cohort_bl_n14 = init_cohort$init_cohort_bl / curr_CNleaf0       # former default
@@ -1152,7 +1166,8 @@ prepare_init_cohort <- function(init_cohort){
     "restart_leaf_age",
     "restart_topyear",
     "restart_bl_max",
-    "restart_br_max"
+    "restart_br_max",
+    "restart_ndm"
   )
 
   return(init_cohort)
@@ -1257,7 +1272,8 @@ prepare_params_species <- function(params_species){
     "tkmin_surv",  # NA: no limit
     "tkmin_est",   # NA: no limit
     "tkmax_est",   # NA: no limit
-    "gdd5min_est"  # NA: no limit
+    "gdd5min_est", # NA: no limit
+    "days_dormant_min" # 0: no minimum dormancy
   )
   return(params_species)
 }
@@ -1434,7 +1450,8 @@ restart_cohort_output <- function(raw_data){
     "restart_leaf_age",
     "restart_topyear",
     "restart_bl_max",
-    "restart_br_max"
+    "restart_br_max",
+    "restart_ndm"
   )
 
   df <- df[!is.na(df$init_cohort_species), , drop = FALSE]

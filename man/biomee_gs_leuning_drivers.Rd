@@ -159,6 +159,8 @@ This data structure can be freely used for documenting the dataset, but must inc
       \item{tkmin_est}{Minimum mean temperature of the coldest month for establishment, in K.}
       \item{tkmax_est}{Maximum mean temperature of the coldest month for establishment, in K.}
       \item{gdd5min_est}{Minimum growing degree days above 5 deg C for establishment, in K d. Species outside the limits of establishment (or of survival) are not seeded at a cold start (cohorts of init_cohort without restart state), and their seeds go to the soil instead of becoming seedlings.}
+    }}\item{The following column pertaining to the \bold{phenology of deciduous species} (optional, default 0 or NA: no minimum dormancy):}{\describe{
+      \item{days_dormant_min}{Minimum dormancy, in days, as Days_thld of BiomeESS (60 days): after leaf-off, leaf-on is possible, and the growing degree days for leaf-on (gdd_crit) count, only after this many days. With 0 (or NA), the growing degree days count from leaf-off, so that warm weeks after leaf-off can turn the leaves on again in autumn (they then stay on until gdd_crit + 600 growing degree days after the last leaf-off).}
     }}
   }}
   \item{init_cohort}{A data.frame of initial cohort specifications, including
@@ -190,6 +192,7 @@ This data structure can be freely used for documenting the dataset, but must inc
       \item{restart_topyear}{Restart count of years spent in the top canopy layer. Optional.}
       \item{restart_bl_max}{Restart target leaf biomass (`bl_max`), in kg C per individual. Optional.}
       \item{restart_br_max}{Restart target fine-root biomass (`br_max`), in kg C per individual. Optional.}
+      \item{restart_ndm}{Restart number of days since leaf-off (dormant days, for `days_dormant_min`). Optional.}
     }}
   \item{init_soil}{A data.frame of initial soil pools, including
   the following data:

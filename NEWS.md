@@ -1,6 +1,12 @@
 # rsofun (development version)
 
 ## BiomeEP: New features
+* Optional minimum dormancy of deciduous species, by the new `params_species` column `days_dormant_min` (days;
+  default `0`: none, as before; `NA` counts as `0`), as `Days_thld` of BiomeESS (Weng; 60 days there): after leaf-off,
+  leaf-on is possible, and the growing degree days for leaf-on (`gdd_crit`) count, only after this many days. With 0,
+  the growing degree days count from leaf-off, so that a few warm weeks after leaf-off turn the leaves on again in autumn,
+  and these leaves then stay on through the winter (until `gdd_crit + 600` growing degree days after the last
+  leaf-off). The days since leaf-off are kept in restarts (`init_cohort` / `restart_init_cohort` column `restart_ndm`).
 * Optional interception of rain by the canopy, by the new `params_tile` column `canopy_storage` (mm per unit LAI and
   time step; default `NA`: no interception, as before): the canopy holds up to `canopy_storage * LAI` of the rain of a
   time step, which evaporates in the same time step, at most at the Priestley-Taylor rate of the shortwave radiation
