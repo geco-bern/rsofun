@@ -1,6 +1,10 @@
 # rsofun (development version)
 
 ## BiomeEP: New features
+* Optional interception of rain by the canopy, by the new `params_tile` column `canopy_storage` (mm per unit LAI and
+  time step; default `NA`: no interception, as before): the canopy holds up to `canopy_storage * LAI` of the rain of a
+  time step, which evaporates in the same time step, at most at the Priestley-Taylor rate of the shortwave radiation
+  absorbed by the canopy. It does not reach the soil, and is reported with the soil evaporation (output `Evap`).
 * Runs with several LUs (`init_lu`, `luc_forcing`) also return, for each LU, the trees immediately before the
   LU transitions of each transient year (`output_luc_pretransition`): their wood C (sapwood + heartwood, 
   kg C m-2 of the LU) and stems (ha-1 of the LU) in the 20 DBH classes of D-BEN, as matrices [year, class]. 

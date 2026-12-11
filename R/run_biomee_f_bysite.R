@@ -466,7 +466,7 @@ biomee_allowed_input_names <- list(
     "soiltype", "FLDCAP", "WILTPT", "K1", "K2",
     "K_nitrogen", "MLmixRatio", "etaN", "LMAmin", "fsc_fine",
     "fsc_wood", "GR_factor", "l_fract", "retransN", "f_initialBSW",
-    "f_N_add", "tf_base", "tau_acclim", "CN0metabolicL", "CN0structuralL"
+    "f_N_add", "tf_base", "tau_acclim", "CN0metabolicL", "CN0structuralL", "canopy_storage"
   ),
   params_species = c(
     "lifeform", "phenotype", "pt", "alpha_FR", "rho_FR",
@@ -680,6 +680,9 @@ build_params_tile <- function(params_tile){
   }
   if ("CN0structuralL" %nin% names(params_tile)) { # !===== Soil SOM reference C/N ratios
     params_tile$CN0structuralL <- 40.0 # Soil SOM reference C/N ratios (fast, i.e. structural part of litter)
+  }
+  if ("canopy_storage" %nin% names(params_tile)) {
+    params_tile$canopy_storage <- NA_real_ # mm per unit LAI; NA: no interception of rain by the canopy (as before)
   }
   return(params_tile)
 }
@@ -1177,6 +1180,7 @@ prepare_params_tile <- function(params_tile){
     "tau_acclim",
     "CN0metabolicL",
     "CN0structuralL",
+    "canopy_storage"
   )
   return(params_tile)
 }

@@ -10,6 +10,7 @@ module md_soil_biomee
  use md_vegetation_tile_biomee
  use md_sofunutils, only: calc_esat
  use md_forcing_biomee
+ use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
 
  implicit none
  private
@@ -112,7 +113,7 @@ contains
 
     !----- local var --------------
       type(cohort_type),pointer :: cc
-      real    :: rainwater,W_deficit(MAX_LEVELS),W_add(MAX_LEVELS)
+      real    :: infiltration,W_deficit(MAX_LEVELS),W_add(MAX_LEVELS)
       real    :: Esoil      ! soil surface evaporation, kg m-2 s-1
       real    :: Rsoilabs   ! W/m2
       real    :: Hgrownd    ! Ground heat flux, W/m2
@@ -128,14 +129,18 @@ contains
       real    :: raero
       real    :: wsupply
       real    :: WaterBudgetL(MAX_LEVELS) ! kg H2O m-2 ground per step
+      real    :: lai_tile   ! leaf area index of the tile (m2 leaves per m2 ground)
+      real    :: Eint       ! evaporation of rain intercepted by the canopy, kg m-2 step-1
       integer :: i
       type(cohort_stack_item), pointer :: it
 
       ! Water uptaken by roots, per timestep
       WaterBudgetL = 0.0
+      lai_tile = 0.0
       it => vegn%cohorts()
       do while (associated(it))
           cc => it%cohort
+          lai_tile = lai_tile + cc%leafarea() * cc%density
           ! Compare with soil water
           ! cc%W_supply() = sum(cc%WupL(:))
           ! cc%transp   = min(cc%transp,cc%W_supply())
@@ -181,21 +186,35 @@ contains
       !vegn%wcl(1) = vegn%wcl(1) - vegn%evap/(thksl(1) *1000.)
       WaterBudgetL(1) = WaterBudgetL(1) - vegn%evap
 
-    !! soil water refill by precipitation
-      rainwater =  forcing%rain * inputs%step_seconds
-      vegn%precp = rainwater
-      if(rainwater > 0.0)then
+    !! Interception: the canopy holds up to canopy_storage (mm per unit LAI) of the rain of a time step, which
+    !  evaporates in the same time step, at most at the Priestley-Taylor rate of the shortwave radiation absorbed by
+    !  the canopy (1.26 slope / (slope + psyc) Rcan / lambda; little at high latitudes in winter). It does not reach the
+    !  soil, and is reported with the soil evaporation (vegn%evap: output Evap). canopy_storage NaN: no interception.
+      Eint = 0.0
+      if (.not. ieee_is_nan(inputs%params_tile%canopy_storage)) then
+        Eint = min(forcing%rain * inputs%step_seconds, &                  ! case when all rain is intercepted
+                   inputs%params_tile%canopy_storage * lai_tile, &        ! case when rain fully fills interception storage (and)
+                   1.26 * slope / (slope + psyc) * &                      ! case when limited energy to evaporate limits amount that does not eventually infiltrate
+                   forcing%radiation * (1.0 - vegn%f_light_forest_floor) / H2OLv * inputs%step_seconds)
+        Eint = max(Eint, 0.0)
+      endif
+
+    !! soil water infiltration by precipitation
+      vegn%precp = forcing%rain * inputs%step_seconds
+      vegn%evap  = vegn%evap + Eint
+      infiltration =  forcing%rain * inputs%step_seconds - Eint
+      if(infiltration > 0.0)then
          do i=1, MAX_LEVELS
             W_deficit(i) = (inputs%params_tile%FLDCAP - vegn%wcl(i)) * thksl(i)*1000.0
-            W_add(i) = min(rainwater, W_deficit(i))
-            rainwater = rainwater - W_add(i)
+            W_add(i) = min(infiltration, W_deficit(i))
+            infiltration = infiltration - W_add(i)
             !vegn%wcl(i) = vegn%wcl(i) + W_add(i)/(thksl(i)*1000.0)
             WaterBudgetL(i) = WaterBudgetL(i) + W_add(i)
 
-            if(rainwater<=0.0) exit
+            if(infiltration<=0.0) exit
          enddo
       endif
-      vegn%runoff = rainwater ! mm step-1
+      vegn%runoff = infiltration ! mm step-1
 
       ! Total soil water
       vegn%wcl(:) = vegn%wcl(:) +  WaterBudgetL(:)/(thksl(:)*1000.0)

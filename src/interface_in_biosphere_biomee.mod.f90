@@ -24,7 +24,7 @@ module md_interface_in_biomee
   !===== Number of parameters
   integer, public, parameter :: nvars_params_siml    = 14
   integer, public, parameter :: nvars_site_info      = 4
-  integer, public, parameter :: nvars_params_tile    = 20
+  integer, public, parameter :: nvars_params_tile    = 21
   integer, public, parameter :: nvars_init_soil      = 14
   integer, public, parameter :: nvars_init_cohorts   = 24
   integer, public, parameter :: nvars_params_species = 71
@@ -87,6 +87,9 @@ module md_interface_in_biomee
   
     real   :: CN0metabolicL
     real   :: CN0structuralL
+
+    !===== Interception of rain by the canopy (soil_biomee: SoilWaterDynamicsLayer())
+    real   :: canopy_storage  ! mm per unit LAI and time step; NaN: no interception
   contains
           
     procedure populate_params_tile
@@ -504,6 +507,7 @@ contains
     !self%soilm_betao             = 0.0       ! unused parameter (not even in PMODEL)
     self%CN0metabolicL            = real( params_tile(19) )
     self%CN0structuralL           = real( params_tile(20) )
+    self%canopy_storage           = real( params_tile(21) )
 
   end subroutine populate_params_tile  
   
