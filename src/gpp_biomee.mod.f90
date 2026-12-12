@@ -61,10 +61,14 @@ contains
     real   :: par                                          ! just for temporary use
     real, allocatable :: fapar_tree(:)                     ! tree-level fAPAR based on LAI within the crown
     real, dimension(nlayers_max) :: fapar_layer
+    real, dimension(nlayers_max) :: cover_layer            ! crown area per ground area of each layer (more than 1 where crowns overlap)
+    real, dimension(nlayers_max) :: f_overlap              ! light per crown area relative to the light per ground area of each layer
 
     ! local variables used for P-model part
     real :: kphio_temp
     logical :: pmodel_ok ! whether the P-model has a solution (see below)
+    logical :: is_c4     ! whether the species has the C4 pathway (params_species column 'pt')
+    character(len=13) :: method_optci       ! method for ci/ca, depending on the pathway
     type(outtype_pmodel) :: out_pmodel      ! list of P-model output variables
 
     ! local variables used for the water limitation of the P-model
@@ -76,6 +80,7 @@ contains
 
     allocate(fapar_tree(vegn%n_cohorts())) ! no need to deallocate
     fapar_layer(:) = 0.0
+    cover_layer(:) = 0.0
     LAIlayer(:) = 0.0
 
     !-----------------------------------------------------------
@@ -95,9 +100,16 @@ contains
       LAIlayer(cc%layer) = LAIlayer(cc%layer) + cc%leafarea() * cc%density / (1.0 - sp%internal_gap_frac)
       fapar_tree(i) = 1.0 - exp(-sp%kappa * cc%leafarea() / cc%crownarea())   ! at individual-level: cc%leafarea() represents leaf area index within the crown
       fapar_layer(cc%layer) = fapar_layer(cc%layer) + fapar_tree(i) * cc%crownarea() * cc%density
+      cover_layer(cc%layer) = cover_layer(cc%layer) + cc%crownarea() * cc%density
       end associate
       it => it%next()
     end do
+
+    ! The crowns of a layer cover at most the ground area when they are arranged (relayer(): at the end of the year and at
+    ! leaf-on), but grow in between; grasses from seedling size to their full crown within a season. Where the crown
+    ! area exceeds the ground area, the crowns share the light. (Otherwise the layer absorbs more than 100% of it.)
+    f_overlap(:)   = 1.0 / max(1.0, cover_layer(:))
+    fapar_layer(:) = fapar_layer(:) * f_overlap(:)
 
     ! Get light received at each crown layer as a fraction of top-of-canopy -> f_light(layer) 
     f_light(:) = 0.0
@@ -129,12 +141,12 @@ contains
         if (cc%status == LEAF_ON) then   !.and. cc%lai > 0.1
 
           ! Convert forcing data
-          rad_top  = f_light(cc%layer) * forcing%radiation ! downward radiation at the top of the canopy, W/m2
+          rad_top  = f_light(cc%layer) * f_overlap(cc%layer) * forcing%radiation ! downward radiation at the top of the canopy, W/m2
 
           !===============================
           ! ORIGINAL
           !===============================
-          rad_net  = f_light(cc%layer) * forcing%radiation * 0.9 ! net radiation absorbed by the canopy, W/m2
+          rad_net  = f_light(cc%layer) * f_overlap(cc%layer) * forcing%radiation * 0.9 ! net radiation absorbed by the canopy, W/m2
           p_surf   = forcing%P_air  ! Pa
           TairK    = forcing%TairK ! K
           TairC    = forcing%TairC ! deg C
@@ -231,7 +243,7 @@ contains
 
         if (cc%status == LEAF_ON) then  
           ! photosynthetically active radiation level at this layer
-          par = f_light(cc%layer) * vegn%dampended_forcing%par * kfFEC * 1.0e-6 ! (mol light s-1 per m2 crown)
+          par = f_light(cc%layer) * f_overlap(cc%layer) * vegn%dampended_forcing%par * kfFEC * 1.0e-6 ! (mol light s-1 per m2 crown)
 
           !----------------------------------------------------------------
           ! P-model call for C3 plants to get a list of variables that are 

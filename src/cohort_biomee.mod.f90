@@ -117,6 +117,7 @@ module md_cohort
       !========== Other member procedures
 
       procedure reset_cohort_fluxes
+      procedure rescale_annual
       procedure init_bl_max_br_max
       procedure can_be_merged_with
 
@@ -367,6 +368,24 @@ contains
     ! annual maxima
     self%leafC_max     = 0.0
   end subroutine reset_cohort_fluxes
+
+  pure subroutine rescale_annual(self, scale)
+    !////////////////////////////////////////////////////////////////
+    ! Rescale the sums and maxima of the year so far, which are per plant, when the same plants are represented
+    ! by a different density (scale = old density / new density). Their amounts per ground area do not change.
+    !---------------------------------------------------------------
+    class(cohort_type), intent(inout) :: self
+    real, intent(in) :: scale
+    type(common_fluxes) :: annual_fluxes
+
+    call annual_fluxes%add(self%annual_fluxes, scale)
+    self%annual_fluxes = annual_fluxes
+    self%NPPleaf       = self%NPPleaf    * scale
+    self%NPProot       = self%NPProot    * scale
+    self%NPPwood       = self%NPPwood    * scale
+    self%m_turnover    = self%m_turnover * scale
+    self%leafC_max     = self%leafC_max  * scale
+  end subroutine rescale_annual
 
   function can_be_merged_with(self, other) result(res)
     !////////////////////////////////////////////////////////////////

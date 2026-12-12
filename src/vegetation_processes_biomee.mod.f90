@@ -393,6 +393,7 @@ contains
     type(cohort_type), pointer :: cc
     type(cohort_stack_item), pointer :: it
     real    :: ccNSC, ccNSN, ccNSC_d13
+    real    :: density_old ! density of grasses before the reset
     logical :: do_relayer ! flag to tell if we should call relayer_cohort()
     logical :: cc_firstday
     logical :: TURN_ON_life
@@ -449,7 +450,10 @@ contains
           (cc%plabl%c12 + cc%pleaf%c12 + cc%psapw%c12 + cc%pwood%c12 + cc%proot%c12 + cc%pseed%c12)
         
         ! reset - WARNING: conservation of 13C not tested
+        density_old = cc%density
         cc%density = MIN(ccNSC / sp%seedlingsize, ccNSN/(sp%seedlingsize/sp%CNroot0))
+        ! The annual sums are per plant: without this, what the old plants did this year was multiplied by the new density
+        if (cc%density > 0.0) call cc%rescale_annual(density_old / cc%density)
         cc%psapw = orgpool( &
           inputs%params_tile%f_initialBSW * sp%seedlingsize, &
           ccNSC_d13, &
