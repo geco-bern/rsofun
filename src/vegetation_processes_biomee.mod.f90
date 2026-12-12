@@ -13,7 +13,7 @@ module md_vegetation_processes_biomee
   ! public subroutines
   public :: vegn_CNW_budget, vegn_phenology, vegn_growth_EW
   public :: vegn_reproduction, vegn_nat_mortality, vegn_annual_starvation
-  public :: kill_old_grass, vegn_bioclim_mortality
+  public :: vegn_bioclim_mortality
 
 contains
 
@@ -1287,53 +1287,5 @@ contains
     A = (Td*Wd)  ! the combined (multiplicative) effect of temp and water
     ! on decomposition rates
   end function A_function
-
-
-  !=======================================================================
-  !=================== Cohort management =================================
-  !=======================================================================
-
-  subroutine kill_old_grass(vegn)
-    !////////////////////////////////////////////////////////////////
-    ! Kill old grass cohorts
-    ! Weng, 01/22/2023
-    !---------------------------------------------------------------
-    type(vegn_tile_type), intent(inout) :: vegn
-
-    ! ---- local vars
-    logical :: OldGrass
-    logical :: at_least_one_survivor
-    type(cohort_stack_item), pointer :: it
-
-    at_least_one_survivor = .FALSE.
-
-    ! We check that there will be at least one survivor
-    it => vegn%cohorts()
-    do while (associated(it))
-      associate(sp=>it%cohort%sp())
-        OldGrass = (sp%lifeform == 0 .and. it%cohort%age > 3.0)
-        if (.not. OldGrass) then
-          at_least_one_survivor = .TRUE.
-          exit
-        end if
-      end associate
-      it => it%next()
-    end do
-
-    if (at_least_one_survivor) then
-      it => vegn%cohorts()
-      do while (associated(it))
-        associate(sp=>it%cohort%sp())
-          OldGrass = (sp%lifeform == 0 .and. it%cohort%age > 3.0)
-          if (OldGrass) then
-            it => vegn%thin_cohort(it)
-          else
-            it => it%next()
-          end if
-        end associate
-      end do
-    end if
-
-  end subroutine kill_old_grass
 
 end module md_vegetation_processes_biomee

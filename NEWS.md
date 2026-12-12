@@ -103,6 +103,10 @@
   They are summed per plant and multiplied by the density at the end of the year, but at leaf-on the density of grasses
   is reset to plants of seedling size. The sums of the year before that day are now converted to the new density. 
   Before, the annual fluxes could be several times the sum of the daily fluxes (which were correct).
+* Removed `kill_old_grass()`: it killed all grass cohorts older than 3 years as soon as the tile had any other cohort,
+  e.g. a single tree seedling, so that grasses disappeared where trees could hardly grow (e.g. in tundra). 
+  Grasses now die only by the same processes as trees, e.g. the background mortality (`mortrate_d_c`, `mortrate_d_u`).
+  This changes the results of simulations with grasses, which can also have more cohorts and take longer.
 * Bugfix: crowns that grow beyond the ground area now share the light. The crowns are arranged into layers only
   at the end of the year and at leaf-on, and the crown area of a layer can exceed the ground area in between, mostly 
   that of grasses. Such a layer absorbed more than 100% of the light (`fAPAR` above 1). This also changes the results of
