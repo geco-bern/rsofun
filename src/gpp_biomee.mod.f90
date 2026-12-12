@@ -68,7 +68,6 @@ contains
     real :: kphio_temp
     logical :: pmodel_ok ! whether the P-model has a solution (see below)
     logical :: is_c4     ! whether the species has the C4 pathway (params_species column 'pt')
-    character(len=13) :: method_optci       ! method for ci/ca, depending on the pathway
     type(outtype_pmodel) :: out_pmodel      ! list of P-model output variables
 
     ! local variables used for the water limitation of the P-model
@@ -232,11 +231,14 @@ contains
         i = i + 1
 
         associate ( sp => cc%sp() )
+        is_c4 = (sp%pt == PT_C4)
+
         !----------------------------------------------------------------
         ! Instantaneous temperature effect on quantum yield efficiency
+        ! C4: kphio_temp = kphio * 8 * (-0.008 + 0.00375 T - 0.000058 T^2), at most 0.42 * kphio (at 32 deg C)
         !----------------------------------------------------------------
         kphio_temp = calc_kphio_temp( (forcing%TairC), &
-                .false., &    ! no C4     ! TODO: this is hardcoded and should be removed for C4 species
+                is_c4, &
                 sp%kphio, &
                 sp%kphio_par_a, &
                 sp%kphio_par_b )
@@ -246,7 +248,7 @@ contains
           par = f_light(cc%layer) * f_overlap(cc%layer) * vegn%dampended_forcing%par * kfFEC * 1.0e-6 ! (mol light s-1 per m2 crown)
 
           !----------------------------------------------------------------
-          ! P-model call for C3 plants to get a list of variables that are 
+          ! P-model call to get a list of variables that are 
           ! acclimated to slowly varying conditions
           !----------------------------------------------------------------
           out_pmodel = pmodel(  &
@@ -259,7 +261,7 @@ contains
                                 vpd            = vegn%dampended_forcing%vpd, &
                                 patm           = vegn%dampended_forcing%patm, &
                                 tc_home        = inputs%site_info%tc_home, &
-                                c4             = .false., &  ! TODO: this is hardcoded and should be removed for C4 species
+                                c4             = is_c4, &
                                 method_optci   = "prentice14", &
                                 method_jmaxlim = "wang17" &
                                 )
@@ -324,6 +326,7 @@ contains
 
           ! Calculate isotopic 13C signature of recent assimilates, given atmospheric 13C signature and discrimination (bigdelta)
           ! Discrimination is calculated as a function of ci:ca (chi) in gpp().
+          ! TODO: calc_bigdelta() is for C3 plants. For C4 plants (PT_C4) it overestimates the discrimination (about 4-5 permil).
           if (pmodel_ok) then
             cc%fast_fluxes%bigdelta = calc_bigdelta( out_pmodel%chi, out_pmodel%ca, out_pmodel%gammastar )
             cc%fast_fluxes%d13c_gpp = &

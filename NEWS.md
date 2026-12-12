@@ -1,6 +1,14 @@
 # rsofun (development version)
 
 ## BiomeEP: New features
+* C4 photosynthesis with `method_photosynth = "pmodel"`, for species with `pt` 1 (before, only the `gs_leuning` option
+  used `pt`, and all species were C3 with the P-model; see also the breaking changes):
+  - The quantum yield has the temperature response of C4 of the P-model (`kphio_par_a` and `kphio_par_b` are not used):
+    `kphio * 8 * (-0.008 + 0.00375 T - 0.000058 T^2)`, at most 0.42 `kphio`. Use `kphio` 0.125 for the calibrated yield.
+  - No photorespiration and no CO2 limitation of GPP.
+  - `ci/ca`, for the transpiration, follows from the same optimality as for C3, with a lower `beta` (e.g. 146/9), as
+    now also in the P-model without BiomeE (see its breaking changes).
+  - The 13C discrimination is still that of C3 plants, i.e. too high for C4.
 * Optional minimum dormancy of deciduous species, by the new `params_species` column `days_dormant_min` (days;
   default `0`: none, as before; `NA` counts as `0`), as `Days_thld` of BiomeESS (Weng; 60 days there): after leaf-off,
   leaf-on is possible, and the growing degree days for leaf-on (`gdd_crit`) count, only after this many days. With 0,
@@ -88,6 +96,17 @@
   Set either threshold to `-1` to disable its process. Existing drivers retain the previous default
   thresholds.
 ## BiomeEP: (Potentially) Breaking changes
+* Species with `pt` 1 are now C4 also with `method_photosynth = "pmodel"`, e.g. the grass (species 1) of the example
+  drivers. They need other values of `kphio` and `beta` than C3 species, e.g. 0.125 and 146/9: with those of
+  C3 (0.05 and 146, also the defaults) they hardly grow. Set `pt` to 0 to keep them as C3.
+* Bugfix: annual fluxes of grasses (GPP, NPP, respiration, transpiration, N uptake, and the annual maximum leaf C). 
+  They are summed per plant and multiplied by the density at the end of the year, but at leaf-on the density of grasses
+  is reset to plants of seedling size. The sums of the year before that day are now converted to the new density. 
+  Before, the annual fluxes could be several times the sum of the daily fluxes (which were correct).
+* Bugfix: crowns that grow beyond the ground area now share the light. The crowns are arranged into layers only
+  at the end of the year and at leaf-on, and the crown area of a layer can exceed the ground area in between, mostly 
+  that of grasses. Such a layer absorbed more than 100% of the light (`fAPAR` above 1). This also changes the results of
+  trees, slightly.
 * Bugfix: deciduous species (`phenotype` 0) no longer respire, every day of their dormancy, the growth respiration
   of the last day of the growing season. The growth respiration (`resg`) was to be reset when the leaves are off, 
   but only if `C_growth > 0`, which is reset at the end of every day and so was always 0 then. 
@@ -166,6 +185,15 @@
   has been transformed into `tibble` for consistency
 
 ## P-model: (Potentially) Breaking changes
+* C4 photosynthesis (`lgr4` of daily and `lc4` of onestep runs) now has an optimal `ci/ca`, from the same optimality as
+  for C3 (`calc_optimal_chi_c4()` replaces `calc_chi_c4()`, which set it to 1). C3 runs, and GPP, Vcmax, and 
+  dark respiration of C4 runs are unchanged. These outputs of C4 runs change:
+  - `chi`: e.g. 0.45 at 20 deg C and 1000 Pa VPD (before: always 1). It depends on `beta_unitcostratio`, which must 
+    now be that of C4 plants, e.g. 146/9: with the 146 of C3, `chi` is that of C3 plants.
+  - `iwue` (from `chi`) and `gs_accl`: computed as for C3 (before: an undefined value, and the placeholder 9999).
+  - `jmax` and `jmax25`: without CO2 limitation, consistent with Vcmax (before: from an undefined `ci`).
+  - 13C: the discrimination (`bigdelta` of onestep runs) is lower with the lower `chi`, and `cleafd13c` of daily runs 
+    less negative. The discrimination is still too high, as the equation is that of C3 plants.
 * `calib_sofun()` has been renamed to `calib_sofun_legacy()`, and a new 
   `calib_sofun()` has been written (see new features above). For P-model calibration 
   it is fully backwards compatible. For BiomeE calibration this still needs to be tested.

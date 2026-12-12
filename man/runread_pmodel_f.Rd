@@ -33,7 +33,8 @@ the information whether or not to run the onestep or daily model through
    soil moisture stress function (see Details). This is the parameter calibrated
    in Stocker et al. 2020 GMD.}
   \item{beta_unitcostratio}{The unit cost of carboxylation, corresponding to
-   \eqn{\beta = b / a'} in Eq. 3 of Stocker et al. 2020 GMD.}
+   \eqn{\beta = b / a'} in Eq. 3 of Stocker et al. 2020 GMD.
+   It is lower for C4 plants (e.g. 146/9, instead of 146 for C3).}
   \item{rd_to_vcmax}{Ratio of Rdark (dark respiration) to Vcmax25.}
   \item{tau_acclim}{Acclimation time scale of photosynthesis, in days.}
   \item{kc_jmax}{Parameter for Jmax cost ratio (corresponding to c\eqn{^*} in

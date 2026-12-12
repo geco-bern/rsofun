@@ -245,7 +245,7 @@
 #'     \describe{
 #'     \item{The following columns pertaining to the \bold{plant type}:}{\describe{
 #'       \item{lifeform}{Integer set to 0 for grasses and 1 for trees.}
-#'       \item{pt}{Integer indicating the type of plant according to photosynthesis: 0 for C3; 1 for C4}
+#'       \item{pt}{Integer indicating the type of plant according to photosynthesis: 0 for C3; 1 for C4 (with other values of \code{kphio} and \code{beta}, see there)}
 #'     }}\item{The following columns pertaining to the \bold{root parameters}:}{\describe{
 #'       \item{alpha_FR}{Fine root turnover rate (yr\eqn{^{-1}}).}
 #'       \item{rho_FR}{Material density of fine roots (kg C m\eqn{^{-3}}).}
@@ -264,12 +264,15 @@
 #'       \item{tk_crit}{Critical temperature triggering offset of leaf phenology (unused with evergreen), in Kelvin.}
 #'       \item{tk_crit_on}{Critical temperature triggering onset of leaf phenology (unused with evergreen), in Kelvin.}
 #'       \item{gdd_crit}{Critical value of GDD5 for turning ON leaf phenology (unused with evergreen).}
-#'       \item{kphio}{Quantum yield efficiency \eqn{\varphi_0} at optimal temperature, in mol mol\eqn{^{-1}}. (optional, defaults to 0.05)}
-#'       \item{beta}{Unit cost ratio of carboxylation to transpiration, unitless. (optional, defaults to 146.0)}
+#'       \item{kphio}{Quantum yield efficiency \eqn{\varphi_0} at optimal temperature, in mol mol\eqn{^{-1}}. (optional, defaults to 0.05, for C3)
+#'         For C3 photosynthesis (\code{pt} 0) temperature dependency is given by \code{kphio_par_a} and \code{kphio_par_b}.
+#'         For C4 photosynthesis (\code{pt} 1) temperature dependency is hardcoded: \code{kphio * 8 * (-0.008 + 0.00375 T - 0.000058 T^2)} with temperature T in degC.
+#'       }
+#'       \item{beta}{Unit cost ratio of carboxylation to transpiration, unitless. (optional, defaults to 146.0). For C4 photosynthesis (\code{pt} 1) \code{beta} is lower, e.g. 146/9. }
 #'       \item{rd_to_vcmax}{Ratio of Rdark to Vcmax25, unitless. (optional, defaults to 0.014)}
 #'       \item{kc_jmax}{Jmax cost ratio, unitless. (optional, defaults to 0.41)}
-#'       \item{kphio_par_a}{Shape parameter of temperature-dependency of quantum yield efficiency, in degC\eqn{^{-2}}. (optional, defaults to 0.0)}
-#'       \item{kphio_par_b}{Optimal temperature of quantum yield efficiency, in degC. (optional, defaults to 25.0)}
+#'       \item{kphio_par_a}{Shape parameter of temperature-dependency of quantum yield efficiency, in degC\eqn{^{-2}}. Only used for C3 photosynthesis (\code{pt} 0). (optional, defaults to 0.0)}
+#'       \item{kphio_par_b}{Optimal temperature of quantum yield efficiency, in degC. Only used for C3 photosynthesis (\code{pt} 0). (optional, defaults to 25.0)}
 #'     }}\item{The following columns pertaining to the \bold{allometry parameters}:}{\describe{
 #'       \item{alphaHT}{Coefficient for allometry (height = alphaHT * DBH_m ** thetaHT), in m m\eqn{^{-thetaHT}}.}
 #'       \item{thetaHT}{Coefficient for allometry (height = alphaHT * DBH_m ** thetaHT), unitless.}

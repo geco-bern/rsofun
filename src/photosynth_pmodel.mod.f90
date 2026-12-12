@@ -168,7 +168,8 @@ contains
     !-----------------------------------------------------------------------
     if (c4) then
 
-      out_optchi = calc_chi_c4()
+      out_optchi = calc_optimal_chi_c4( kmm, gammastar, ns_star, ca, vpd, beta ) 
+      ! xxx can this be applied to C4??? It appears to be done so in Pyrealm.
 
     else
 
@@ -316,7 +317,11 @@ contains
       jmax = 0.0
       jmax25 = 0.0
     else
-      fact_jmaxlim = vcmax * (ci + 2.0 * gammastar) / (kphio * ppfd * (ci + kmm))
+      if (c4) then
+        fact_jmaxlim = vcmax / (kphio * ppfd * out_optchi%mjoc)  ! as for C3, where mjoc = (ci + kmm) / (ci + 2 * gammastar)
+      else
+        fact_jmaxlim = vcmax * (ci + 2.0 * gammastar) / (kphio * ppfd * (ci + kmm))
+      end if
       ! print*,'fact_jmaxlim       ', fact_jmaxlim
       if (fact_jmaxlim >= 1 .or. fact_jmaxlim <= 0) then
         jmax = dummy
@@ -335,12 +340,7 @@ contains
     ! ! Yes, it is identical.
 
     ! stomatal conductance to CO2, expressed per unit absorbed light
-    if (c4) then
-      ! xxx to be addressed: what's the stomatal conductance in C4?
-      gs_setpoint = 9999.0
-    else
-      gs_setpoint = (lue / c_molmass) / ( ca - ci + 0.1 )
-    end if
+    gs_setpoint = (lue / c_molmass) / ( ca - ci + 0.1 )
 
 
     ! construct list for output
@@ -463,22 +463,34 @@ contains
   end function calc_optimal_chi
 
 
-  function calc_chi_c4() result( out_chi )
+  function calc_optimal_chi_c4( kmm, gammastar, ns_star, ca, vpd, beta ) result( out_chi )
+    
+    ! xxx can this be applied to C4??? It appears to be done so in Pyrealm.
+
     !//////////////////////////////////////////////////////////////////
     ! Output:   float, ratio of ci/ca (chi)
-    ! Features: Returns an estimate of leaf internal to ambient CO2
-    !           partial pressure following the "simple formulation".
+    ! Features: chi of C4 plants from the same optimality as for C3 (calc_optimal_chi()), with their lower unit cost
+    !           ratio beta (e.g. 146/9, which gives a chi of 0.4-0.5), so that stomatal conductance and transpiration
+    !           can be derived from it. Assimilation is CO2-saturated and without photorespiration (mj = mc = 1).
     !-----------------------------------------------------------------------
+    ! arguments
+    real, intent(in) :: kmm       ! Pa, Michaelis-Menten coeff.
+    real, intent(in) :: gammastar ! Pa, photores. comp. point (Gamma-star)
+    real, intent(in) :: ns_star   ! (unitless) viscosity correction factor for water
+    real, intent(in) :: ca        ! Pa, ambient CO2 partial pressure
+    real, intent(in) :: vpd       ! Pa, vapor pressure deficit
+    real, intent(in) :: beta      ! unit cost ratio of C4 plants
+
     ! function return value
     type(outtype_chi) :: out_chi
 
-    ! return derived type
-    out_chi%chi  = 1.0
+    out_chi = calc_optimal_chi( kmm, gammastar, ns_star, ca, vpd, beta )
+    ! GPP, Vcmax and Jmax only need these, i.e. they do not depend on chi (nor on beta)
     out_chi%mj   = 1.0
     out_chi%mc   = 1.0
     out_chi%mjoc = 1.0
 
-  end function calc_chi_c4
+  end function calc_optimal_chi_c4
 
 
   function calc_mprime( m, kc_jmax ) result( mprime )
