@@ -3,7 +3,7 @@ module md_cohort
   ! Derived type for modeling Biomee cohorts
   !----------------------------------------------------------------
   use md_interface_in_biomee, only: inputs, params_species_biomee, MAX_LEVELS
-  use md_params_core, only: pi, eps
+  use md_params_core, only: pi
   use md_orgpool
   use md_common_fluxes
 
@@ -417,9 +417,14 @@ contains
               (self_dbh >  0.05 .and. dbh_diff <= 0.009) .or. &                                           ! above 5cm if DBH diff <= 1cm (actually 0.9cm)
               (self_dbh <= 0.05 .and. (dbh_diff/(self_dbh + other_dbh) < 0.09 ).or. (dbh_diff < 0.001)))   ! below 5cm if DBH diff <= 20% or <1mm (actually <=18%)
 
+      ! Grasses: not the seedlings of this year, whose age would be averaged with that of older plants (the density of
+      ! grasses is only reset at leaf-on if age > 0.5), and not plants with leaves on with dormant ones (merge_in() keeps
+      ! the status of self)
       sameSizeGrass= (spdata(self%species)%lifeform == 0) .and. &
               (spdata(other%species)%lifeform == 0) .and. &
-              (dbh_diff < eps .and. self%age > 2. .and. other%age > 2.)  ! it'll be always true for grasses
+              self%status == other%status .and. &
+              min(self%age, other%age) > 0.5 .and. &
+              dbh_diff <= 0.09 * (self_dbh + other_dbh)                                                   ! if DBH diff <= 20% (actually <=18%), as small trees
 
       sameSize = sameSizeTree .or. sameSizeGrass
 

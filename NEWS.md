@@ -107,6 +107,10 @@
   e.g. a single tree seedling, so that grasses disappeared where trees could hardly grow (e.g. in tundra). 
   Grasses now die only by the same processes as trees, e.g. the background mortality (`mortrate_d_c`, `mortrate_d_u`).
   This changes the results of simulations with grasses, which can also have more cohorts and take longer.
+* Grass cohorts of the same species are now merged at the end of the year if their DBH differs by less than about 20% 
+  (as for small trees), if they are older than 0.5 years and all have leaves on or all are dormant. Before, they had to
+  be older than 2 years and have the same DBH, so that grasslands could have many cohorts of almost the same size.
+  This slightly changes the results of simulations with grasses, and makes those with much grass faster.
 * Bugfix: crowns that grow beyond the ground area now share the light. The crowns are arranged into layers only
   at the end of the year and at leaf-on, and the crown area of a layer can exceed the ground area in between, mostly 
   that of grasses. Such a layer absorbed more than 100% of the light (`fAPAR` above 1). This also changes the results of
